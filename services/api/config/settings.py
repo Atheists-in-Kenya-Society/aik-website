@@ -1,0 +1,153 @@
+"""AIK API settings. Configuration comes from the environment (12-factor)."""
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
+DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "*").split(",")
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "rest_framework",
+    "rest_framework.authtoken",
+    "drf_spectacular",
+    "corsheaders",
+    "apps.core",
+    "apps.notifications",
+    "apps.payments",
+    "apps.memberships",
+    "apps.events",
+    "apps.content",
+    "apps.shop",
+    "apps.analytics",
+    "apps.tracking",
+    "apps.petitions",
+    "apps.media",
+]
+
+MIDDLEWARE = [
+    "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+TEMPLATES = [{
+    "BACKEND": "django.template.backends.django.DjangoTemplates",
+    "DIRS": [], "APP_DIRS": True,
+    "OPTIONS": {"context_processors": [
+        "django.template.context_processors.request",
+        "django.contrib.auth.context_processors.auth",
+        "django.contrib.messages.context_processors.messages",
+    ]},
+}]
+
+if os.environ.get("DB_ENGINE") == "postgres":
+    DATABASES = {"default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("POSTGRES_DB", "aik"),
+        "USER": os.environ.get("POSTGRES_USER", "aik"),
+        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "aik"),
+        "HOST": os.environ.get("POSTGRES_HOST", "db"),
+        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+    }}
+else:
+    DATABASES = {"default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
+    }}
+
+AUTH_PASSWORD_VALIDATORS = []
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "Africa/Nairobi"
+USE_I18N = True
+USE_TZ = True
+STATIC_URL = "static/"
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+REST_FRAMEWORK = {
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticatedOrReadOnly"],
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.TokenAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework.authentication.BasicAuthentication",
+    ],
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 50,
+    "DEFAULT_THROTTLE_RATES": {"anon": "100/hour", "public_write": "20/min", "tracking": "600/min"},
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+# Security headers/cookies (safe defaults in production; relaxed when DEBUG=1 locally)
+SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0" if DEBUG else "31536000"))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "SAMEORIGIN"
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if not DEBUG else None
+
+CORS_ALLOWED_ORIGINS = os.environ.get(
+    "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:4173"
+).split(",")
+CORS_ALLOW_ALL_ORIGINS = os.environ.get("CORS_ALLOW_ALL_ORIGINS", "0") == "1"
+
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "AIK <hello@atheistsinkenya.org>")
+
+# --- AIK business configuration -------------------------------------------------
+AIK_FEES_KSH = {
+    "individual": int(os.environ.get("FEE_INDIVIDUAL_KSH", "1000")),  # CONFIRM before go-live
+    "student": int(os.environ.get("FEE_STUDENT_KSH", "500")),          # CONFIRM before go-live
+}
+AIK_MEMBERSHIP_MONTHS = int(os.environ.get("MEMBERSHIP_MONTHS", "12"))
+
+DARAJA = {
+    "env": os.environ.get("DARAJA_ENV", "sandbox"),
+    "base_url": os.environ.get("DARAJA_BASE_URL", "https://sandbox.safaricom.co.ke"),
+    "consumer_key": os.environ.get("DARAJA_CONSUMER_KEY", ""),
+    "consumer_secret": os.environ.get("DARAJA_CONSUMER_SECRET", ""),
+    "shortcode": os.environ.get("DARAJA_SHORTCODE", "174379"),
+    "passkey": os.environ.get("DARAJA_PASSKEY", ""),
+    "callback_url": os.environ.get("DARAJA_CALLBACK_URL", "http://localhost:8000/api/payments/daraja/callback/"),
+    "callback_key": os.environ.get("DARAJA_CALLBACK_KEY", ""),
+    "timeout": int(os.environ.get("DARAJA_TIMEOUT", "30")),
+}
+
+GOOGLE_SYNC_SECRET = os.environ.get("GOOGLE_SYNC_SECRET", "")
+SMS_PROVIDER = os.environ.get("SMS_PROVIDER", "")  # e.g. "africastalking"
+SMS_SENDER_ID = os.environ.get("SMS_SENDER_ID", "AIK")
+AFRICASTALKING_API_KEY = os.environ.get("AFRICASTALKING_API_KEY", "")
+AFRICASTALKING_USERNAME = os.environ.get("AFRICASTALKING_USERNAME", "")
+AIK_REPORT_EMAILS = [e for e in os.environ.get("AIK_REPORT_EMAILS", "").split(",") if e]
+AIK_WHATSAPP = os.environ.get("AIK_WHATSAPP", "+254799919666")
+
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Atheists In Kenya Society API",
+    "DESCRIPTION": (
+        "Service-oriented API for atheistsinkenya.org: memberships with M-Pesa "
+        "STK Push fees, donations, events (Google Forms RSVP sync, tickets, "
+        "reminders), SMS/email notifications, articles & newsletter, shop, "
+        "and staff analytics. Public write endpoints are throttled; staff "
+        "endpoints require a Django staff account token (`Authorization: Token …`)."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+}
+
+MEDIA_URL = "/media/"
+MEDIA_ROOT = os.environ.get("MEDIA_ROOT", str(BASE_DIR / "media"))
+TRACKING_SALT = os.environ.get("TRACKING_SALT", SECRET_KEY)
+OTP_TTL_MINUTES = int(os.environ.get("OTP_TTL_MINUTES", "10"))

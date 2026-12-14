@@ -1,0 +1,27 @@
+from django.test import TestCase
+
+from . import services
+from .models import Notification
+
+
+class OutboxTests(TestCase):
+    def test_sms_without_provider_is_logged_not_sent(self):
+        n = services.queue_sms("254712345678", "hello")
+        self.assertEqual(n.status, Notification.Status.LOGGED)
+
+    def test_email_recorded_sent(self):
+        n = services.queue_email("a@b.co.ke", "Hi", "Body")
+        self.assertEqual(n.status, Notification.Status.SENT)
+
+
+class ProviderStatusTests(TestCase):
+    def test_providers_endpoint_staff_only(self):
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+        from .models import Notification as N
+        user = get_user_model().objects.create_superuser("boss2", "b2@x.co.ke", "secret123")
+        c = APIClient(); c.force_authenticate(user=user)
+        r = c.get("/api/notifications/providers/")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("sms_available", r.json())
+        self.assertIn(APIClient().get("/api/notifications/providers/").status_code, (401, 403))

@@ -1,0 +1,113 @@
+from datetime import timedelta
+
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.notifications.models import Notification
+
+from . import services
+from .models import Attendee, Event
+
+ROW = {"Timestamp": "2026-12-13 10:00:00", "Full Name": "Otieno Odhiambo",
+       "Email Address": "Otieno@Example.co.ke", "Phone Number": "0733 000 111", "Guests": "2"}
+
+
+def make_event(**kw):
+    return Event.objects.create(title="Godless Corner", slug="godless-corner",
+                                starts_at=timezone.now() + timedelta(days=7),
+                                venue="Swiss-Belinn Kileleshwa", **kw)
+
+
+class SyncTests(TestCase):
+    def test_normalize_and_dedupe_and_ticket(self):
+        ev = make_event()
+        a1, new1 = services.sync_rsvp(ev, ROW)
+        self.assertTrue(new1)
+        self.assertEqual(a1.phone, "254733000111")
+        self.assertEqual(a1.email, "otieno@example.co.ke")
+        self.assertRegex(a1.ticket_code, r"^AIK-[A-Z2-9]{4}-[A-Z2-9]{4}$")
+        a2, new2 = services.sync_rsvp(ev, ROW)
+        self.assertFalse(new2)
+        self.assertEqual(a1.ticket_code, a2.ticket_code)
+        self.assertEqual(Attendee.objects.filter(event=ev).count(), 1)
+        self.assertTrue(Notification.objects.filter(related_ref=a1.ticket_code).exists())
+
+    def test_unreachable_row_rejected(self):
+        with self.assertRaises(ValueError):
+            services.sync_rsvp(make_event(), {"Full Name": "", "Phone": ""})
+
+    def test_reminder_windows_and_idempotency(self):
+        ev = make_event()
+        services.sync_rsvp(ev, ROW)
+        soon = timezone.now() + timedelta(hours=3)
+        self.assertEqual(services.due_reminders(ev, soon - timedelta(hours=24 + 1)), [])
+        ev.starts_at = soon
+        ev.save()
+        counts = services.send_due_reminders(now=soon - timedelta(hours=20))
+        self.assertEqual(counts["t_24h"], 1)
+        counts2 = services.send_due_reminders(now=soon - timedelta(hours=20))
+        self.assertEqual(counts2["t_24h"], 0)  # flag prevents re-send
+
+
+@override_settings(GOOGLE_SYNC_SECRET="s3cret")
+class GoogleSyncApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.ev = make_event()
+
+    def test_requires_secret_and_syncs(self):
+        url = "/api/events/google-sync/"
+        bad = self.client.post(url, {"event_id": self.ev.id, "rows": [ROW]}, format="json")
+        self.assertEqual(bad.status_code, 403)
+        ok = self.client.post(url, {"event_id": self.ev.id, "rows": [ROW]}, format="json",
+                              HTTP_X_AIK_SYNC_SECRET="s3cret")
+        self.assertEqual(ok.status_code, 200, ok.content)
+        self.assertTrue(ok.json()["results"][0]["is_new"])
+        self.assertEqual(Attendee.objects.count(), 1)
+
+    def test_event_list_public_attendees_staff_only(self):
+        self.assertEqual(self.client.get("/api/events/events/").status_code, 200)
+        self.assertIn(b"Godless Corner", self.client.get("/api/events/events/").content)
+        self.assertIn(self.client.get("/api/events/attendees/").status_code, (401, 403))
+
+
+class WaitlistAndRecurringTests(TestCase):
+    def test_capacity_waitlist_cancel_promotes(self):
+        ev = Event.objects.create(title="Small meetup", slug="small",
+                                  starts_at=timezone.now() + timedelta(days=2), venue="Room", capacity=1)
+        a1, _ = services.sync_rsvp(ev, ROW)
+        row2 = dict(ROW, **{"Full Name": "Second Person", "Phone Number": "0700000002",
+                            "Email Address": "second@example.co.ke"})
+        a2, _ = services.sync_rsvp(ev, row2)
+        self.assertEqual(a2.status, Attendee.Status.WAITLISTED)
+        cancelled = services.cancel_attendee(a1.ticket_code, phone=a1.phone)
+        self.assertEqual(cancelled.status, Attendee.Status.CANCELLED)
+        a2.refresh_from_db()
+        self.assertEqual(a2.status, Attendee.Status.CONFIRMED)
+        self.assertTrue(Notification.objects.filter(related_ref=a2.ticket_code).exists())
+
+    def test_cancel_requires_matching_contact(self):
+        ev = make_event()
+        a1, _ = services.sync_rsvp(ev, ROW)
+        with self.assertRaises(ValueError):
+            services.cancel_attendee(a1.ticket_code, phone="0700000099")
+
+    def test_recurring_generation_idempotent(self):
+        created = services.generate_recurring_events()
+        self.assertGreaterEqual(created, 9)  # 2 godless corners + 8 wednesdays approx
+        self.assertEqual(services.generate_recurring_events(), 0)
+        self.assertTrue(Event.objects.filter(slug__startswith="godless-corner-").exists())
+        wed = Event.objects.filter(slug__startswith="atheist-wednesday-").first()
+        self.assertEqual(wed.starts_at.weekday(), 2)  # Wednesday (UTC date may shift, slug carries date)
+
+
+class SpotsLeftTests(TestCase):
+    def test_spots_left_field(self):
+        ev = Event.objects.create(title="Tiny", slug="tiny", starts_at=timezone.now() + timedelta(days=1),
+                                  venue="Room", capacity=2)
+        services.sync_rsvp(ev, ROW)
+        r = APIClient().get("/api/events/events/")
+        tiny = [e for e in r.json()["results"] if e["slug"] == "tiny"][0]
+        self.assertEqual(tiny["spots_left"], 1)
+        self.assertEqual(tiny["confirmed_count"], 1)

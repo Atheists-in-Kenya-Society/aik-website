@@ -1,0 +1,218 @@
+import { useEffect, useState } from "react";
+
+import { api } from "../api/client";
+import type { Petition } from "../api/types";
+import { track } from "../tracking/tracker";
+
+export default function Petitions() {
+  const [petitions, setPetitions] = useState<Petition[]>([]);
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState<Petition | null>(null);
+
+  useEffect(() => {
+    api
+      .listPetitions()
+      .then((r) => setPetitions(r.results.filter((p) => p.status !== "draft")))
+      .catch(() => setError("Could not load petitions right now."));
+  }, []);
+
+  return (
+    <main>
+      <h1>Petitions &amp; advocacy campaigns</h1>
+      <p>
+        Petitions AIK is leading or endorsing. Signing uses strong verification: your national ID
+        number (stored only as a secure hash — never the raw number) plus a one-time code sent to
+        your phone or email.
+      </p>
+      {error && <p className="error">{error}</p>}
+      <div className="card-grid">
+        {petitions.map((p) => (
+          <article key={p.slug}>
+            {p.image_url && <img src={p.image_url} alt="" style={{ maxWidth: "100%", borderRadius: 8 }} />}
+            <h2>{p.title}</h2>
+            <p>{p.summary}</p>
+            <p>
+              <strong>{p.signature_count.toLocaleString()}</strong> verified signatures
+              {p.goal_count ? ` of ${p.goal_count.toLocaleString()} goal` : ""}
+              {p.progress_pct !== null ? ` (${p.progress_pct}%)` : ""}
+            </p>
+            {p.goal_count > 0 && (
+              <div className="progress" aria-label="Signature progress">
+                <div style={{ width: `${Math.min(100, p.progress_pct ?? 0)}%` }} />
+              </div>
+            )}
+            <p className="muted">Target: {p.target_authority} · Status: {p.status}</p>
+            <button
+              className="btn primary"
+              onClick={() => { setSelected(p); track("petition_view", { slug: p.slug }); }}
+            >
+              {p.status === "live" ? "Sign this petition" : "View petition"}
+            </button>
+          </article>
+        ))}
+      </div>
+      {petitions.length === 0 && !error && <p>No open petitions right now — subscribe to updates below.</p>}
+
+      {selected && <PetitionDetail petition={selected} onSigned={() => {
+        api.listPetitions().then((r) => {
+          setPetitions(r.results.filter((x) => x.status !== "draft"));
+          setSelected(r.results.find((x) => x.slug === selected.slug) ?? null);
+        }).catch(() => undefined);
+      }} />}
+    </main>
+  );
+}
+
+function PetitionDetail({ petition, onSigned }: { petition: Petition; onSigned: () => void }) {
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [fullName, setFullName] = useState("");
+  const [idNumber, setIdNumber] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [channel, setChannel] = useState<"phone" | "email">("phone");
+  const [code, setCode] = useState("");
+  const [county, setCounty] = useState("");
+  const [consent, setConsent] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ count: number; token: string } | null>(null);
+  const [withdrawToken, setWithdrawToken] = useState("");
+
+  async function requestCode() {
+    setError("");
+    const value = channel === "phone" ? phone : email;
+    if (!value.trim()) return setError(channel === "phone" ? "Enter your phone number first." : "Enter your email first.");
+    setBusy(true);
+    try {
+      await api.requestPetitionOtp(channel, value.trim());
+      setStep(2);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send the code.");
+    } finally { setBusy(false); }
+  }
+
+  async function sign(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const res = await api.signPetition(petition.slug, {
+        full_name: fullName,
+        id_number: idNumber,
+        phone,
+        email,
+        otp_code: code,
+        county,
+        consent_comms: consent,
+      });
+      track("petition_sign", { slug: petition.slug });
+      setDone({ count: res.signature_count, token: res.withdraw_token });
+      setStep(3);
+      onSigned();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not record your signature.");
+    } finally { setBusy(false); }
+  }
+
+  async function withdraw(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    try {
+      await api.withdrawPetition(petition.slug, withdrawToken.trim());
+      setDone(null);
+      setStep(1);
+      onSigned();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid withdrawal code.");
+    }
+  }
+
+  return (
+    <section className="form-card">
+      <h2>{petition.title}</h2>
+      <p>{petition.body}</p>
+      <p><strong>The ask:</strong> {petition.the_ask}</p>
+      <p><strong>To:</strong> {petition.target_authority}</p>
+
+      {done && (
+        <div className="status" role="status">
+          <p>Asante! You are signature #{done.count.toLocaleString()}.</p>
+          <p>
+            Keep this withdrawal code to remove your signature later:{" "}
+            <code>{done.token}</code>
+          </p>
+        </div>
+      )}
+
+      {petition.status === "live" && !done && step < 3 && (
+        <form onSubmit={sign}>
+          <h3>Sign this petition</h3>
+          <label>
+            Full name (as on ID) *
+            <input value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+          </label>
+          <label>
+            National ID number *
+            <input value={idNumber} onChange={(e) => setIdNumber(e.target.value)} required
+              placeholder="Stored only as a secure hash — never your raw ID number" autoComplete="off" />
+          </label>
+          <label>
+            Phone *
+            <input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} disabled={step === 2} />
+          </label>
+          <label>
+            Email
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={step === 2} />
+          </label>
+          <label>
+            County
+            <input value={county} onChange={(e) => setCounty(e.target.value)} />
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+            Keep me updated about this petition and AIK campaigns
+          </label>
+
+          <fieldset>
+            <legend>Verify your contact ({step === 1 ? "step 1 of 2" : "step 2 of 2"})</legend>
+            {step === 1 ? (
+              <>
+                <label>
+                  Send the code by
+                  <select value={channel} onChange={(e) => setChannel(e.target.value as "phone" | "email")}>
+                    <option value="phone">SMS to my phone</option>
+                    <option value="email">Email</option>
+                  </select>
+                </label>
+                <button type="button" className="btn" onClick={() => void requestCode()} disabled={busy}>
+                  Send verification code
+                </button>
+              </>
+            ) : (
+              <label>
+                Enter the 6-digit code *
+                <input value={code} onChange={(e) => setCode(e.target.value)} required inputMode="numeric" maxLength={6} />
+              </label>
+            )}
+          </fieldset>
+
+          {error && <p className="error">{error}</p>}
+          {step === 2 && (
+            <button type="submit" className="btn primary" disabled={busy}>
+              Confirm my signature
+            </button>
+          )}
+        </form>
+      )}
+
+      <form onSubmit={withdraw} className="form-card" style={{ marginTop: "1rem" }}>
+        <h3>Withdraw your signature</h3>
+        <label>
+          Withdrawal code (shown when you signed)
+          <input value={withdrawToken} onChange={(e) => setWithdrawToken(e.target.value)} required />
+        </label>
+        <button type="submit" className="btn">Withdraw signature</button>
+      </form>
+    </section>
+  );
+}

@@ -1,0 +1,13 @@
+.env
+*.log
+.DS_Store
+vendor/
+node_modules/
+**/node_modules/
+**/dist/
+__pycache__/
+*.py[cod]
+db.sqlite3
+.venv/
+wp-config.php
+wp-content/uploads/

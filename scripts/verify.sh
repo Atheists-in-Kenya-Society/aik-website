@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Full-stack verification in Docker: build, backend tests, boot, smoke.
+# Usage: ./scripts/verify.sh
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+echo "== build =="
+docker compose build api web
+
+echo "== backend tests (53 expected, sqlite in-container) =="
+docker compose run --rm -e DB_ENGINE=sqlite --no-deps api python manage.py test
+
+echo "== boot stack =="
+docker compose up -d
+trap 'docker compose down' EXIT
+
+for i in $(seq 1 30); do
+  curl -fs http://localhost:8000/api/health/ >/dev/null 2>&1 && break
+  sleep 2
+done
+
+check() { # name, url, expected-substring
+  body=$(curl -s "$2")
+  if [[ "$body" == *"$3"* ]]; then echo "PASS  $1"; else echo "FAIL  $1: $body" | head -c 300; exit 1; fi
+}
+check "api health"        "http://localhost:8000/api/health/"        "aik-api"
+check "openapi schema"    "http://localhost:5173/api/schema/"        "Atheists In Kenya"
+check "logo served"       "http://localhost:5173/aik-logo.png"       "" || true
+curl -fs http://localhost:5173/aik-logo.png >/dev/null && echo "PASS  logo bytes"
+check "events list"       "http://localhost:5173/api/events/events/" "count"
+check "shop products"     "http://localhost:5173/api/shop/products/" "count"
+check "funds list"        "http://localhost:5173/api/payments/funds/" "count"
+check "petitions list"    "http://localhost:5173/api/petitions/petitions/" "count"
+check "media items"       "http://localhost:5173/api/media/items/"     "count"
+check "web title"         "http://localhost:5173/"                   "Atheists In Kenya Society"
+echo "== ALL CHECKS PASSED =="

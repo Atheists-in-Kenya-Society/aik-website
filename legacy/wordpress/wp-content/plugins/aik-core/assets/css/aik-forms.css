@@ -1,0 +1,15 @@
+.aik-form{max-width:560px;margin:1.5rem auto;padding:1.25rem;border:1px solid #ddd;border-radius:10px;background:#fff}
+.aik-form label{display:block;margin:.9rem 0;font-weight:600}
+.aik-form input[type=text],.aik-form input[type=email],.aik-form input[type=number],.aik-form input[type=tel],
+.aik-form select,.aik-form textarea{width:100%;margin-top:.35rem;padding:.65rem;border:1px solid #bbb;border-radius:6px;font-weight:400}
+.aik-form button{padding:.7rem 1.4rem;border-radius:6px;cursor:pointer;font-weight:700}
+.aik-steps{display:flex;gap:.5rem;list-style:none;padding:0;margin:0 0 1rem;flex-wrap:wrap}
+.aik-steps li{padding:.35rem .8rem;border-radius:999px;background:#eee;font-size:.85rem}
+.aik-steps li.active{background:#111;color:#fff}
+.aik-nav{display:flex;gap:.6rem;margin-top:1rem}
+.aik-presets{display:flex;gap:.4rem;flex-wrap:wrap;margin:.4rem 0}
+.aik-presets button{background:#f3f3f3}
+.aik-honeypot{position:absolute!important;left:-9999px!important;width:1px;height:1px;overflow:hidden}
+.aik-status{min-height:1.4em;font-weight:600}
+.aik-events{display:grid;gap:1rem}
+.aik-event{border:1px solid #ddd;border-radius:10px;padding:1rem;background:#fff}

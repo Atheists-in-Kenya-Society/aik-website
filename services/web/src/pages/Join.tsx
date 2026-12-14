@@ -1,0 +1,190 @@
+import { useState } from "react";
+
+import { api } from "../api/client";
+import { pollMessage, usePaymentPoll } from "../hooks/usePaymentPoll";
+import { track } from "../tracking/tracker";
+
+interface JoinForm {
+  full_name: string;
+  county: string;
+  citizen_18_confirmed: boolean;
+  email: string;
+  phone: string;
+  sms_opt_in: boolean;
+  email_opt_in: boolean;
+  membership_type: "individual" | "student";
+  terms_accepted: boolean;
+}
+
+const STEPS = ["Personal", "Contact", "Membership & Terms", "Pay"] as const;
+
+export default function Join() {
+  const [step, setStep] = useState(1);
+  const [draftId, setDraftId] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const poll = usePaymentPoll();
+  const [form, setForm] = useState<JoinForm>({
+    full_name: "",
+    county: "",
+    citizen_18_confirmed: false,
+    email: "",
+    phone: "",
+    sms_opt_in: false,
+    email_opt_in: true,
+    membership_type: "individual",
+    terms_accepted: false,
+  });
+
+  const set = <K extends keyof JoinForm>(key: K, value: JoinForm[K]) =>
+    setForm((f) => ({ ...f, [key]: value }));
+
+  async function next() {
+    setError("");
+    if (step === 1 && form.full_name.trim().length < 2) return setError("Please enter your full name.");
+    if (step === 2 && (!form.email.includes("@") || !form.phone.trim()))
+      return setError("Email and phone are required.");
+    setBusy(true);
+    try {
+      const res = await api.saveMembershipDraft({ ...form, step, draft_id: draftId });
+      setDraftId(res.draft_id);
+      setStep(Math.min(4, step + 1));
+    } catch {
+      setStep(Math.min(4, step + 1)); // draft is best-effort; final submit re-validates
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    track("join_submit");
+    try {
+      const res = await api.applyMembership({ ...form, draft_id: draftId });
+      poll.start(res.checkout_id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start payment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="narrow">
+      <h1>Join AIK</h1>
+      <ol className="steps">
+        {STEPS.map((label, i) => (
+          <li key={label} className={step === i + 1 ? "active" : ""}>
+            {label}
+          </li>
+        ))}
+      </ol>
+      <form onSubmit={submit} className="form-card">
+        {step === 1 && (
+          <>
+            <label>
+              Full name *
+              <input value={form.full_name} onChange={(e) => set("full_name", e.target.value)} required />
+            </label>
+            <label>
+              County
+              <input value={form.county} onChange={(e) => set("county", e.target.value)} />
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={form.citizen_18_confirmed}
+                onChange={(e) => set("citizen_18_confirmed", e.target.checked)}
+              />
+              I confirm I am a Kenyan citizen aged 18 or older *
+            </label>
+          </>
+        )}
+        {step === 2 && (
+          <>
+            <label>
+              Email *
+              <input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} required />
+            </label>
+            <label>
+              Phone (M-Pesa) *
+              <input
+                inputMode="tel"
+                placeholder="07XXXXXXXX"
+                value={form.phone}
+                onChange={(e) => set("phone", e.target.value)}
+                required
+              />
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={form.sms_opt_in} onChange={(e) => set("sms_opt_in", e.target.checked)} />
+              SMS me about membership &amp; events
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={form.email_opt_in} onChange={(e) => set("email_opt_in", e.target.checked)} />
+              Email me about membership &amp; events
+            </label>
+          </>
+        )}
+        {step === 3 && (
+          <>
+            <label>
+              Membership type *
+              <select
+                value={form.membership_type}
+                onChange={(e) => set("membership_type", e.target.value as JoinForm["membership_type"])}
+              >
+                <option value="individual">Individual</option>
+                <option value="student">Student</option>
+              </select>
+            </label>
+            <p>
+              Please read the{" "}
+              <a href="https://www.atheistsinkenya.org/terms-and-conditions/" target="_blank" rel="noreferrer">
+                Terms and Conditions for Membership
+              </a>{" "}
+              first.
+            </p>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={form.terms_accepted}
+                onChange={(e) => set("terms_accepted", e.target.checked)}
+              />
+              I have read and agree to the Terms and Conditions *
+            </label>
+          </>
+        )}
+        {step === 4 && (
+          <p>We will send an M-Pesa STK Push to {form.phone || "your phone"}. Enter your PIN to pay the membership fee.</p>
+        )}
+
+        {error && <p className="error">{error}</p>}
+        {poll.state.phase !== "idle" && (
+          <p className="status" role="status">
+            {pollMessage(poll.state, "Asante! Your membership is active — a receipt is on its way by SMS/email.")}
+          </p>
+        )}
+
+        <div className="cta-row">
+          {step > 1 && (
+            <button type="button" className="btn" onClick={() => setStep(step - 1)}>
+              Back
+            </button>
+          )}
+          {step < 4 ? (
+            <button type="button" className="btn primary" onClick={next} disabled={busy}>
+              Continue
+            </button>
+          ) : (
+            <button type="submit" className="btn primary" disabled={busy}>
+              Pay with M-Pesa
+            </button>
+          )}
+        </div>
+      </form>
+    </main>
+  );
+}

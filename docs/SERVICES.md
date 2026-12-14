@@ -1,0 +1,189 @@
+# AIK services reference
+
+Every capability of atheistsinkenya.org is owned by exactly one service.
+Services live as Django apps under `services/api/apps/`; inter-service
+effects go through service-layer functions and the `payment_paid` signal
+(defined in `apps/payments/signals.py`). The React frontend
+(`services/web/`) is a pure consumer of these REST APIs. Staff manage
+everything from the unified React Staff portal (role groups seeded by
+`seed_roles`: Super Admin, Treasurer, Content Editor, Media Manager,
+Membership/Events/Petitions Officers, Auditor); Django Admin mirrors the
+same permissions.
+
+Interactive API documentation: **`/api/docs/`** (Swagger UI) and
+`/api/schema/` (OpenAPI 3), served by drf-spectacular.
+
+Brand: the UI palette and header/footer/favicon use the society logo's
+colours — orange `#F7941E` + deep navy `#1A114B`
+(`services/web/public/aik-logo.png`, CSS variables in `styles.css`).
+
+---
+
+## payments — Daraja perfected ledger
+
+**Owns:** all money movement. **Models:** `Payment` (reference, checkout_id,
+purpose membership/donation/shop, amount, phone, status, result_code,
+M-Pesa receipt, `member_ref`/`external_ref` loose links to owners).
+
+| Endpoint | Who | Description |
+|---|---|---|
+| `POST /api/payments/donations/` | public (throttled) | Validate donor + amount, create ledger row, fire STK Push |
+| `POST /api/payments/daraja/callback/` | Safaricom | Idempotent callback; amount mismatches are audited; sends `payment_paid` once |
+| `GET /api/payments/status/<checkout_id>/` | public | Frontend polling. `?refresh=1` asks Daraja for the final result (missed-callback reconciliation) |
+| `GET /api/payments/` · `GET /api/payments/export/` | staff | Ledger list + reconciliation CSV (audited) |
+| `GET/POST /api/payments/funds/` | public read / Treasurer write | Donation funds (staff-managed appeals: coffee, media team, sponsorship, mission, legal…) with **ledger-computed** raised/spent/progress |
+| `GET /api/payments/funds/<id>/public-summary/` | public | Transparency: raised/spent/remaining + verified expense titles (never payees) |
+| `GET/POST /api/payments/cases/` | public read / Treasurer write | Privacy-safe sponsorship cases (e.g. sponsor a needy atheist) |
+| `POST /api/payments/pledges/` · staff list/PATCH | public / staff | Pledges of money, **books**, items, time and skills with fulfilment tracking |
+| `GET/POST /api/payments/expenses/` + `verify`/`reject`/`export` | staff / Treasurer | Expense ledger; only verified rows count against fund balances |
+
+**Integration:** `apps/payments/daraja.py` (OAuth token cache, STK push,
+status query, password generation; sandbox 174379 ↔ production Paybill
+522533 via env). **Failure modes:** Daraja rejection marks the row `failed`
+and returns 422; cancelled/timeout surface in the UI with retry guidance;
+duplicate callbacks never double-fire effects.
+
+## memberships — who belongs
+
+**Owns:** people and their membership lifecycle. **Models:** `Member`
+(draft → pending_payment → active/expired/suspended, member_ref, expiry,
+consents, optional login `user`).
+
+| Endpoint | Who | Description |
+|---|---|---|
+| `POST /api/memberships/draft/` | public | Save one multi-step form stage; returns `draft_id` |
+| `POST /api/memberships/apply/` | public | Eligibility + Terms enforced; fee selected by tier; STK Push via payments |
+| `POST /api/memberships/register-account/` | public | Create portal login + draft profile; returns token |
+| `GET/PATCH /api/memberships/me/` | member | Profile (auto-links an application made with the same email) + communication preferences |
+| `GET /api/memberships/me/receipts/` · `me/tickets/` | member | Own payment receipts / event tickets |
+| `POST /api/memberships/me/renew/` | member | Renewal STK; on paid callback the expiry **extends** from the current date |
+| `GET /api/memberships/<ref>/status/?phone=` | public | Minimal status lookup (phone must match) |
+| `GET /api/memberships/` · `PATCH /<id>/status/` · `GET /export/` | staff | Directory, suspend/activate/expire (audited), CSV |
+
+**Effects:** `payment_paid` receiver activates membership and sends
+welcome SMS/email. **Jobs:** `send_renewal_reminders` (daily; 30d/7d
+deduped reminders + expiry).
+
+## events — gatherings
+
+**Owns:** events, RSVPs, tickets, attendance. **Assistant relationship:**
+Google Forms/Sheets remains the data-entry front-end; this service owns
+identity (dedupe), ticketing and communications.
+
+| Endpoint | Who | Description |
+|---|---|---|
+| `GET/POST /api/events/events/` | public read / staff write | Catalogue with `confirmed_count`, `waitlisted_count`, `spots_left` |
+| `GET /api/events/events/<id>/calendar/` | public | `.ics` download |
+| `POST /api/events/google-sync/` | Apps Script (secret header) | Sheet rows → normalised, deduped attendees; waitlist when full |
+| `POST /api/events/attendees/cancel/` | attendee | Cancel by ticket+phone/email; promotes waitlist head with ticket |
+| `GET /api/events/attendees/` · `POST …/check_in/` · `GET …/export/` | staff | Lists, door check-in by ticket code, CSV |
+
+**Jobs:** `send_event_reminders` (hourly, T-24h/T-2h, flag-deduped);
+`generate_recurring_events` (monthly: Godless Corner 2nd Sunday 16:00,
+Atheist Wednesday weekly 22:00 EAT).
+
+## notifications — every message accounted for
+
+**Owns:** the outbox. **Models:** `Notification` (channel, recipient,
+status queued/sent/failed/logged, provider ref, related ref).
+
+Other services only call `queue_sms` / `queue_email`. Email goes through
+Django mail (configure SMTP); SMS through the configured provider
+(Africa’s Talking) — with none configured, messages are recorded as
+`logged` rather than dropped, so dev/staging never silently lose comms.
+
+| Endpoint | Who | Description |
+|---|---|---|
+| `GET /api/notifications/` | staff | Outbox list (filter channel/status) |
+| `POST /api/notifications/dispatch_pending/` | staff | Retry queued rows |
+| `GET /api/notifications/providers/` | staff | Which providers are actually configured |
+
+**Job:** `dispatch_notifications` (cron retry).
+
+## content — voice of the society
+
+**Owns:** articles/blog & press statements, newsletter subscribers,
+contact/volunteer/media enquiries, and the FoRB/legal resource hub.
+
+| Endpoint | Who | Description |
+|---|---|---|
+| `GET/POST /api/content/articles/` | public read (published) / staff write | Publishing (or editing draft→published) notifies matching subscribers |
+| `POST /api/content/newsletter/subscribe/` + `GET …/confirm/?token=` | public | Double opt-in by topic; SMS only if explicitly opted in |
+| `POST /api/content/contact/` | public | Contact / volunteer / media enquiries into the staff queue |
+| `GET /api/content/resources/` · `legal-cases/` | public read / staff write | FoRB library, press archive, judgements (2016 registration case, 2019 High Court ruling, 2022 Ndichu petition…) |
+| `GET /api/content/media-kit/` | public | Boilerplate, contacts, downloadable assets for journalists |
+| `GET /api/content/feed.xml` | public | RSS of published articles |
+
+**Job:** `weekly_digest` (weekly; deduped per week).
+
+## shop — merchandise on the same rails
+
+**Owns:** products and orders. **Models:** `Product`, `Order`.
+
+Checkout creates an order then an STK payment (`purpose=shop`,
+`external_ref` = order reference); the `payment_paid` receiver marks the
+order paid and decrements stock. Public order tracking by
+reference+phone; staff order list. Catalogue launches empty — add
+products in Django admin.
+
+## analytics — one honest dashboard
+
+**Owns:** nothing; reads everything. `GET /api/analytics/dashboard/`
+(staff, `?days=` 1–365) returns member counts, paid totals by purpose,
+initiated→paid funnels for memberships and donations, upcoming events
+with RSVP/waitlist pressure, subscriber/enquiry/shop counts.
+`monthly_report` prints/ emails (to `AIK_REPORT_EMAILS`) a plain-text
+digest for management.
+
+## core — shared foundations
+
+KE phone normalisation (`07…/+254… → 254…`), `TimeStampedModel`,
+`AuditLog` (money/member exports and status changes are audited).
+Platform health: `GET /api/health/` lists services and docs location.
+
+
+## tracking — first-party visitor analytics
+
+**Owns:** consented visitor events. Raw IPs are never stored (daily-salted
+hash only), bots are dropped, raw events are purged after 365 days
+(`purge_tracking_events`, monthly cron).
+
+| Endpoint | Who | Description |
+|---|---|---|
+| `POST /api/tracking/events/` | public beacon | Batched ingestion (consent-gated frontend beacon in `src/tracking/tracker.ts`) |
+| `GET /api/tracking/stats/?days=` | staff | Unique visitors/sessions, top pages/referrers/campaigns, devices, join/donate/petition/media funnel |
+| `GET /api/tracking/events/list/` | staff | Raw event explorer (hashed IPs only) |
+
+## petitions — advocacy with strong verification
+
+**Owns:** petitions AIK leads/endorses and their signatures. Signing
+requires name + national ID + a 6-digit OTP to phone/email; the ID number
+is stored **only** as an HMAC hash unique per petition (masked `••••last4`
+everywhere in staff UI/API), with a one-time withdraw token for the signer.
+
+| Endpoint | Who | Description |
+|---|---|---|
+| `GET /api/petitions/petitions/` | public | Live/closed petitions with verified signature counts + progress |
+| `POST /api/petitions/request-otp/` | public | Sends the verification code (SMS/email via notifications) |
+| `POST …/petitions/<slug>/sign/` | public | Confirms signature after OTP; deduped by hashed ID |
+| `POST …/petitions/<slug>/withdraw/` | signer | Withdraw with the one-time token |
+| staff CRUD + `GET /api/petitions/signatures/` + `…/export/` | Petitions Officer/Super | Manage, publish (notifies subscribers/members), masked exports (full export = superuser + reason, audited) |
+
+## media — library of books, podcasts, programmes…
+
+**Owns:** the media catalogue (hybrid: external embeds/links by default,
+uploads for AIK-owned files served from the `media_data` volume).
+
+| Endpoint | Who | Description |
+|---|---|---|
+| `GET /api/media/items/` | public (members items for signed-in users) | Books, podcasts, playlists, masterclasses, courses, conference recordings, programmes, articles, video/audio/documents — with Created vs Endorses badges |
+| `POST /api/media/items/<slug>/play/` | public/members per access | Records a play, returns embed/file/external URL |
+| staff CRUD (multipart uploads) | Media Manager/Content Editor/Super | Publish, feature, gate by access |
+
+## analytics (extended)
+
+`GET /api/analytics/dashboard/?days=` now also returns per-fund
+raised/spent/progress, verified expense totals + awaiting-verification
+count, new pledges by kind, visitor stats, live petitions with signature
+counts, and media plays — the single staff overview across every
+user-facing service. `monthly_report` includes all of it.

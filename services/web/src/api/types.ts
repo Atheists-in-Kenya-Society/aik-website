@@ -1,0 +1,207 @@
+export type PaymentStatus = "pending" | "paid" | "failed" | "cancelled" | "timeout";
+
+export interface StkInitiated {
+  success: boolean;
+  reference: string;
+  checkout_id: string;
+  payment_id: number;
+  amount_ksh: number;
+}
+
+export interface MembershipInitiated extends StkInitiated {
+  member_ref: string;
+}
+
+export interface ApiEvent {
+  id: number;
+  title: string;
+  slug: string;
+  starts_at: string;
+  venue: string;
+  description: string;
+  google_form_url: string;
+  capacity: number;
+  attendees_count: number;
+  confirmed_count?: number;
+  waitlisted_count?: number;
+  spots_left?: number | null;
+}
+
+export interface Article {
+  id: number;
+  title: string;
+  slug: string;
+  body: string;
+  category: string;
+  author: string;
+  published_at: string | null;
+}
+
+export interface AdminPayment {
+  id: number;
+  reference: string;
+  purpose: string;
+  amount_ksh: number;
+  phone: string;
+  email: string;
+  name: string;
+  status: PaymentStatus;
+  mpesa_receipt: string | null;
+  created_at: string;
+}
+
+export interface AdminMember {
+  id: number;
+  member_ref: string | null;
+  full_name: string;
+  email: string;
+  phone: string;
+  membership_type: string;
+  status: string;
+  expiry_date: string | null;
+}
+
+export interface Paginated<T> {
+  count: number;
+  results: T[];
+}
+
+export interface ShopProduct {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  price_ksh: number;
+  stock: number;
+  image_url: string;
+}
+
+export interface ResourceItem {
+  id: number;
+  title: string;
+  slug: string;
+  kind: string;
+  summary: string;
+  external_url: string;
+  file_url: string;
+  topic: string;
+  year: number | null;
+}
+
+export interface LegalCase {
+  id: number;
+  title: string;
+  court: string;
+  year: number | null;
+  summary: string;
+  outcome: string;
+  document_url: string;
+}
+
+export interface MeResponse {
+  success: boolean;
+  has_profile: boolean;
+  member?: Record<string, unknown> & {
+    member_ref?: string | null;
+    expiry_date?: string | null;
+    status?: string;
+  };
+}
+
+export interface AnalyticsDashboard {
+  members: { total: number; active: number; renewals_due_30d: number; by_status: Record<string, number> };
+  payments: {
+    paid_total_ksh: number;
+    paid_last_30d_ksh: number;
+    period_days: number;
+    pending: number;
+    membership_funnel: { initiated: number; paid: number; conversion_pct: number };
+    donation_funnel: { initiated: number; paid: number; conversion_pct: number };
+  };
+  events: {
+    upcoming: { title: string; starts_at: string; rsvps: number; waitlisted: number; capacity: number }[];
+    total_attendees: number;
+    checked_in: number;
+  };
+  content: { subscribers_confirmed: number; enquiries_new: number };
+  shop: { orders_paid: number };
+  finance?: {
+    funds: { slug: string; title: string; raised_ksh: number; spent_ksh: number; progress_pct: number | null }[];
+    expenses_verified_ksh: number;
+    expenses_pending_verification: number;
+    pledges_new: number;
+  };
+  visitors?: VisitorStats;
+  petitions?: { live: number; total_signatures: number; active: unknown[] };
+  media?: { published_items: number; total_plays: number };
+}
+
+export interface Fund {
+  id: number;
+  slug: string;
+  title: string;
+  description: string;
+  goal_ksh: number | null;
+  image_url: string;
+  allows_in_kind: boolean;
+  is_active: boolean;
+  raised_ksh: number;
+  spent_ksh: number;
+  remaining_ksh: number;
+  progress_pct: number | null;
+}
+
+export interface SponsorshipCase {
+  id: number;
+  fund: number;
+  title: string;
+  need_summary: string;
+  target_ksh: number | null;
+  status: string;
+  raised_ksh: number;
+  progress_pct: number | null;
+}
+
+export interface Petition {
+  id: number;
+  title: string;
+  slug: string;
+  summary: string;
+  the_ask: string;
+  target_authority: string;
+  body: string;
+  goal_count: number;
+  status: string;
+  endorsed_by_aik: boolean;
+  image_url: string;
+  signature_count: number;
+  progress_pct: number | null;
+}
+
+export interface MediaItem {
+  id: number;
+  title: string;
+  slug: string;
+  kind: string;
+  origin: string;
+  creator: string;
+  description: string;
+  external_url: string;
+  embed_url: string;
+  file_url: string | null;
+  image_url: string;
+  duration_minutes: number | null;
+  featured: boolean;
+  access: string;
+  plays_count: number;
+}
+
+export interface VisitorStats {
+  period_days: number;
+  unique_visitors: number;
+  sessions: number;
+  events: number;
+  funnel: Record<string, number>;
+  top_pages: { path: string; n: number }[];
+  devices: Record<string, number>;
+}
