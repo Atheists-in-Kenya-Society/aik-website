@@ -13,12 +13,13 @@ def _ref(prefix: str) -> str:
     return f"{prefix}-{secrets.token_hex(6).upper()}"
 
 
-@transaction.atomic
 def initiate_stk(*, purpose: str, amount_ksh: int, phone: str, email: str = "",
                  name: str = "", member_ref: str = "", external_ref: str = "",
                  fund=None, sponsorship_case=None,
                  description: str = "AIK Payment", client=None) -> Payment:
-    """Create a pending ledger row and fire STK Push. Marks FAILED if Daraja rejects."""
+    """Create a pending ledger row and fire STK Push. Marks FAILED if Daraja rejects.
+    Deliberately NOT atomic around the external call: the failed ledger row
+    must persist for reconciliation/retry even when Daraja rejects."""
     phone254 = normalize_ke_phone(phone)
     if not phone254:
         raise ValueError("Invalid phone number")

@@ -191,3 +191,15 @@ class SlugDetailTests(TestCase):
         r = self.client.get(f"/api/events/events/{ev.slug}/")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(r.json()["slug"], ev.slug)
+
+
+class MultiGuestTotalTests(TestCase):
+    def test_three_additional_guests_charge_four_seats(self):
+        from unittest.mock import patch
+        from apps.payments.tests import FakeDaraja
+        ev = make_event(price_ksh=500)
+        with patch("apps.payments.services.get_client", return_value=FakeDaraja("ws_CO_EV4")):
+            r = self.client.post(f"/api/events/events/{ev.id}/rsvp/",
+                                 {"name": "Group Lead", "phone": "0712000999", "guests": 3}, format="json")
+        self.assertEqual(r.status_code, 202, r.content)
+        self.assertEqual(r.json()["amount_ksh"], 2000)  # 500 x (1 + 3 guests), never string concatenation

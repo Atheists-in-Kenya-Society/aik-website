@@ -35,7 +35,8 @@ export function RsvpModal({ event, onClose, onConfirmed }: { event: ApiEvent; on
   const [error, setError] = useState("");
   const poll = usePaymentPoll();
   const paid = Boolean(event.price_ksh);
-  const total = paid ? (event.price_ksh ?? 0) * (1 + form.guests) : 0;
+  const guestsNum = Math.max(0, Number(form.guests) || 0);
+  const total = paid ? (event.price_ksh ?? 0) * (1 + guestsNum) : 0;
 
   useEffect(() => {
     if (poll.state.phase === "paid" && result) {
@@ -115,7 +116,7 @@ export function RsvpModal({ event, onClose, onConfirmed }: { event: ApiEvent; on
                   <label>Full name *<input value={form.name} onChange={f("name")} autoComplete="name" /></label>
                   <label>Phone (for ticket SMS)<input inputMode="tel" value={form.phone} onChange={f("phone")} placeholder="07…" /></label>
                   <label>Email (for ticket email)<input type="email" value={form.email} onChange={f("email")} placeholder="you@example.com" /></label>
-                  <label>Additional guests<input type="number" min={0} max={10} value={form.guests} onChange={f("guests")} /></label>
+                  <label>Additional guests<input type="number" min={0} max={10} value={form.guests} onChange={(e) => setForm({ ...form, guests: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })} /></label>
                   <label>Dietary / access needs<textarea rows={2} value={form.notes} onChange={f("notes")} placeholder="Anything we should know? (optional)" /></label>
                 </>),
               },
@@ -124,7 +125,8 @@ export function RsvpModal({ event, onClose, onConfirmed }: { event: ApiEvent; on
               <div className="form-card">
                 <p><strong>{form.name}</strong> · {form.phone || form.email}</p>
                 <p>{event.title} · {new Date(event.next_occurrence_at ?? event.starts_at).toLocaleString()}</p>
-                <p className="muted">Guests: +{form.guests}{form.notes ? ` · ${form.notes}` : ""}</p>
+                <p className="muted">Guests: +{guestsNum}{form.notes ? ` · ${form.notes}` : ""}</p>
+                {paid && <p className="muted">KES {(event.price_ksh ?? 0).toLocaleString()} × {1 + guestsNum} person(s) = <strong>KES {total.toLocaleString()}</strong></p>}
                 {paid && <p><strong>Total to pay: KES {total.toLocaleString()}</strong> — an M-Pesa STK Push follows on the next step.</p>}
               </div>
             )}

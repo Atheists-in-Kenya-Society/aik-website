@@ -187,3 +187,20 @@ class FinanceTests(TestCase):
         self.assertEqual(pub.status_code, 200)
         self.assertNotIn("Kiosk", pub.content.decode())
         self.assertEqual(pub.json()["spent_ksh"], 200)
+
+
+class FailedPaymentPersistenceTests(TestCase):
+    def test_failed_stk_persists_failed_ledger_row(self):
+        from .daraja import DarajaError
+        from . import services as ps
+
+        class Boom:
+            def stk_push(self, *a, **k):
+                raise DarajaError("Daraja OAuth failed (HTTP 400)")
+
+        with self.assertRaises(DarajaError):
+            ps.initiate_stk(purpose=Payment.Purpose.EVENT, amount_ksh=2000,
+                            phone="0712000777", client=Boom())
+        failed = Payment.objects.get(purpose=Payment.Purpose.EVENT)
+        self.assertEqual(failed.status, Payment.Status.FAILED)
+        self.assertEqual(failed.amount_ksh, 2000)

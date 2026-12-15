@@ -79,8 +79,9 @@ def sync_rsvp(event: Event, sheet_row: dict) -> tuple[Attendee, bool]:
 
 def send_ticket(attendee: Attendee) -> None:
     ev = attendee.event
+    paid_note = f" Paid KES {attendee.payment.amount_ksh:,}." if attendee.payment_id and attendee.payment else ""
     msg = (f"AIK: You're confirmed for {ev.title} on {ev.starts_at:%Y-%m-%d %H:%M} "
-           f"at {ev.venue}. Ticket: {attendee.ticket_code}. Karibu! "
+           f"at {ev.venue}. Ticket: {attendee.ticket_code}.{paid_note} Karibu! "
            f"Add to Google Calendar: {google_calendar_url(ev)}")
     if attendee.phone:
         notify.queue_sms(attendee.phone, msg, related_ref=attendee.ticket_code)
@@ -303,12 +304,20 @@ def create_rsvp(event: Event, *, name: str, phone: str = "", email: str = "",
     existing = Attendee.objects.filter(event=event, dedupe_key=key).first()
     if existing and existing.status != Attendee.Status.CANCELLED:
         if (existing.status == Attendee.Status.PENDING_PAYMENT and event.price_ksh
-                and existing.payment is not None and existing.payment.status in ("failed", "cancelled", "timeout")):
-            payment = payments.initiate_stk(
-                purpose=Payment.Purpose.EVENT, amount_ksh=event.price_ksh * (1 + existing.guests),
-                phone=existing.phone or phone_n or "", email=existing.email or email_n,
-                name=existing.name, external_ref=existing.ticket_code,
-                description="AIK Event", client=client)
+and (existing.payment is None or existing.payment.status in ("failed", "cancelled", "timeout"))):
+            try:
+                payment = payments.initiate_stk(
+                    purpose=Payment.Purpose.EVENT, amount_ksh=event.price_ksh * (1 + existing.guests),
+                    phone=existing.phone or phone_n or "", email=existing.email or email_n,
+                    name=existing.name, external_ref=existing.ticket_code,
+                    description="AIK Event", client=client)
+            except (ValueError, DarajaError):
+                failed_payment = (Payment.objects.filter(external_ref=existing.ticket_code)
+                                  .order_by("-id").first())
+                if failed_payment is not None:
+                    existing.payment = failed_payment
+                    existing.save(update_fields=["payment", "updated_at"])
+                raise
             existing.payment = payment
             existing.save(update_fields=["payment", "updated_at"])
             return existing, payment
