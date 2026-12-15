@@ -1,12 +1,13 @@
 from django.urls import path
 
-from .views import (ApplyView, DraftCreateView, MeReceiptsView, MeTicketsView, MeView,
+from .views import (ApplyView, DraftCreateView, FeesView, MeReceiptsView, MeTicketsView, MeView,
                     MemberExportView, MemberListView, MemberStatusUpdateView, MemberStatusView,
                     RegisterAccountView, RenewView)
 
 urlpatterns = [
     path("", MemberListView.as_view(), name="member-list"),
     path("draft/", DraftCreateView.as_view(), name="member-draft"),
+    path("fees/", FeesView.as_view(), name="member-fees"),
     path("apply/", ApplyView.as_view(), name="member-apply"),
     path("register-account/", RegisterAccountView.as_view(), name="member-register-account"),
     path("me/", MeView.as_view(), name="member-me"),

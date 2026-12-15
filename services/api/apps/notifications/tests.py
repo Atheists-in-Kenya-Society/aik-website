@@ -39,3 +39,11 @@ class TemplateAndStatsTests(TestCase):
         stats = services.notification_stats(days=7)
         self.assertEqual(stats["total"], Notification.objects.count())
         self.assertIn("email", stats["by_channel"])
+
+
+class CampaignStatsTests(TestCase):
+    def test_campaign_tagged_and_counted(self):
+        services.queue_email("c@x.co.ke", "Hi", "Body", campaign="coffee-launch")
+        stats = services.notification_stats(days=7)
+        campaigns = {r["campaign"]: r["n"] for r in stats["by_campaign"]}
+        self.assertIn("coffee-launch", campaigns)

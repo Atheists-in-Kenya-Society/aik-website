@@ -196,7 +196,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
   const [showPetitionWizard, setShowPetitionWizard] = useState(false);
   const [showProductWizard, setShowProductWizard] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
-  const [eventForm, setEventForm] = useState({ title: "", slug: "", venue: "", description: "", google_form_url: "", capacity: "", starts_at: "", recurrence: "none" });
+  const [eventForm, setEventForm] = useState({ title: "", slug: "", venue: "", description: "", google_form_url: "", capacity: "", starts_at: "", recurrence: "none", price_ksh: "0" });
   const [eventUploads, setEventUploads] = useState<{ file?: File; url?: string }[]>([]);
   const [pledgeForm, setPledgeForm] = useState({ donor_name: "", phone: "", email: "", kind: "books", description: "", quantity: "", estimated_value_ksh: "", fund: "" });
   const [petitionMode, setPetitionMode] = useState<"manual" | "import">("manual");
@@ -962,6 +962,29 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
                   <button className="btn small" onClick={() => void act(`Petition ${p.slug} published`, () => api.updatePetition(p.slug, { status: "live" }))}>Publish {p.slug}</button>
                 </span>
               ))}</p>
+              <form onSubmit={(ev) => {
+                ev.preventDefault();
+                const fd = new FormData(ev.currentTarget);
+                const slug = String(fd.get("update_slug") ?? "");
+                void act("Petition update posted", async () => {
+                  await api.createPetitionUpdate(slug, {
+                    title: String(fd.get("update_title") ?? ""),
+                    body: String(fd.get("update_body") ?? ""),
+                    notify_signers: String(fd.get("notify_signers") ?? ""),
+                  });
+                });
+              }} className="form-card">
+                <h3>Post a petition update</h3>
+                <label>Petition<select name="update_slug" required>
+                  <option value="">Select petition…</option>
+                  {petitions.map((pt) => <option key={pt.slug} value={pt.slug}>{pt.title}</option>)}
+                </select></label>
+                <label>Update title<input name="update_title" required /></label>
+                <label>Update body<textarea name="update_body" rows={3} required /></label>
+                <label className="check"><input type="checkbox" name="notify_signers" value="1" /> Email opted-in signers about this update</label>
+                <button type="submit" className="btn primary">Publish update</button>
+              </form>
+
               <h2>Signatures (masked)</h2>
               <DataTable<Row> reloadKey={String(refreshTick)} fetchPath="/api/petitions/signatures/" searchPlaceholder="Search signers…"
                 columns={[
@@ -1108,6 +1131,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
                         <label>Description<textarea rows={3} value={eventForm.description} onChange={(e) => setEventForm({ ...eventForm, description: e.target.value })} /></label>
                         <label>Google Form RSVP link<input value={eventForm.google_form_url} onChange={(e) => setEventForm({ ...eventForm, google_form_url: e.target.value })} placeholder="https://docs.google.com/forms/…" /></label>
                         <label>Capacity (0 = unlimited)<input type="number" value={eventForm.capacity} onChange={(e) => setEventForm({ ...eventForm, capacity: e.target.value })} /></label>
+                        <label>Price per person (KES, 0 = free)<input type="number" min={0} value={eventForm.price_ksh} onChange={(e) => setEventForm({ ...eventForm, price_ksh: e.target.value })} /></label>
                       </>) },
                     { key: "schedule", title: "Date & recurrence", validate: () => (!eventForm.starts_at ? "Pick the start date and time." : null),
                       render: () => (<>
@@ -1720,6 +1744,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
 /** Team chat: team channel + staff DMs over WebSocket (REST fallback poll). */
 function ChatPanel() {
   const [conversations, setConversations] = useState<Row[]>([]);
+  const [meId, setMeId] = useState<number | null>(null);
   const [active, setActive] = useState("team");
   const [messages, setMessages] = useState<Row[]>([]);
   const [draft, setDraft] = useState("");
@@ -1733,6 +1758,7 @@ function ChatPanel() {
     try {
       const r = await api.chatConversations();
       setConversations(r.conversations);
+      if (r.me?.id) setMeId(r.me.id);
     } catch { /* polling will retry */ }
   }, []);
 
@@ -1810,9 +1836,19 @@ function ChatPanel() {
             const sender = (m.sender ?? {}) as Row;
             const mine = String(sender.id ?? "") === "" ? true : false;
             void mine;
+            const isMine = meId !== null && Number(sender.id ?? -1) === meId;
             return (
               <div key={String(m.id)} className="chat-msg">
                 <strong>{cell(sender.username || "You")}</strong>
+                {isMine && (
+                  <button type="button" className="linklike chat-delete"
+                    onClick={() => void (async () => {
+                      try {
+                        await api.deleteChatMessage(Number(m.id));
+                        setMessages((cur) => cur.filter((x) => x.id !== m.id));
+                      } catch { /* keep message on failure */ }
+                    })()}>Delete</button>
+                )}
                 <p style={{ margin: ".2rem 0" }}>{cell(m.body)}</p>
                 {m.attachment_url ? <a href={String(m.attachment_url)} target="_blank" rel="noreferrer">Attachment</a> : null}
                 <small>{cell(m.created_at)}</small>

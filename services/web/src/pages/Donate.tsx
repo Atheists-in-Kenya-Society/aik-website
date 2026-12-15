@@ -33,6 +33,8 @@ export default function Donate() {
   const [pledgeStep, setPledgeStep] = useState(1);
   useFormAbandon("donate", tab === "pledge" ? `pledge-${pledgeStep}` : "give");
 
+  const [donationsOpen, setDonationsOpen] = useState(true);
+  useEffect(() => { api.publicSettings().then((s) => setDonationsOpen(s.donations_open !== false)).catch(() => undefined); }, []);
   useEffect(() => {
     api
       .listFunds()
@@ -100,6 +102,7 @@ export default function Donate() {
       <h1>Donate</h1>
       <CmsSections pageKey="donate" />
       <p>Choose where your support goes. Every fund shows its real progress, calculated from confirmed donations.</p>
+      {!donationsOpen && <p className="error" role="alert">Donations are temporarily paused for maintenance — thank you for your support, please check back soon.</p>}
 
       <div className="cta-row">
         <button className={tab === "give" ? "btn primary" : "btn"} onClick={() => setTab("give")}>Give money</button>

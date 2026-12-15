@@ -394,7 +394,7 @@ export default function ArticleEditor({ initial, onSaved, onDone, authorSuggesti
             </select>
           </div>
 
-          <div className="editor-canvas">
+          <div className={numbered ? "editor-canvas numbered-sections" : "editor-canvas"}>
             <input
               className="editor-title-input"
               value={title}

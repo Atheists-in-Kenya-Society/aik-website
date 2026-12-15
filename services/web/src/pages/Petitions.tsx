@@ -11,6 +11,8 @@ export default function Petitions() {
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Petition | null>(null);
 
+  const [petitionsOpen, setPetitionsOpen] = useState(true);
+  useEffect(() => { api.publicSettings().then((s) => setPetitionsOpen(s.petitions_open !== false)).catch(() => undefined); }, []);
   useEffect(() => {
     api
       .listPetitions()
@@ -81,6 +83,8 @@ function PetitionDetail({ petition, onSigned }: { petition: Petition; onSigned: 
   const [done, setDone] = useState<{ count: number; token: string } | null>(null);
   const [withdrawToken, setWithdrawToken] = useState("");
   useFormAbandon("petition_sign", String(step));
+  const [petitionsOpen, setPetitionsOpen] = useState(true);
+  useEffect(() => { api.publicSettings().then((s) => setPetitionsOpen(s.petitions_open !== false)).catch(() => undefined); }, []);
 
   async function requestCode() {
     setError("");
@@ -138,6 +142,18 @@ function PetitionDetail({ petition, onSigned }: { petition: Petition; onSigned: 
       <p><strong>The ask:</strong> {petition.the_ask}</p>
       <p><strong>To:</strong> {petition.target_authority}</p>
 
+      {!petitionsOpen && <p className="error" role="alert">Signing is temporarily paused. This petition's progress and signatures remain visible below.</p>}
+      {petition.updates && petition.updates.length > 0 && (
+        <div className="form-card petition-updates">
+          <h3>Petition updates</h3>
+          {petition.updates.map((u) => (
+            <article key={u.id} className="thread-msg">
+              <strong>{u.title}</strong> <small className="muted">{new Date(u.created_at).toLocaleString()}</small>
+              <p>{u.body}</p>
+            </article>
+          ))}
+        </div>
+      )}
       {petition.attachments && petition.attachments.length > 0 && (
         <div>
           <h3>Supporting files &amp; media</h3>
@@ -170,7 +186,7 @@ function PetitionDetail({ petition, onSigned }: { petition: Petition; onSigned: 
         </div>
       )}
 
-      {petition.status === "live" && !done && (
+      {petition.status === "live" && !done && petitionsOpen && (
         <form onSubmit={sign}>
           <h3>Sign this petition</h3>
           <label>

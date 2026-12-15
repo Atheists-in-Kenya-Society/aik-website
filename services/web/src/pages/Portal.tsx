@@ -199,6 +199,7 @@ export default function Portal() {
             <th>Event</th>
             <th>Ticket</th>
             <th>Status</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -207,6 +208,7 @@ export default function Portal() {
               <td>{String(tk.event_title ?? tk.event ?? "")}</td>
               <td>{String(tk.ticket_code ?? "")}</td>
               <td>{String(tk.status ?? "confirmed")}</td>
+              <td>{tk.google_calendar_url ? <a className="btn small" href={String(tk.google_calendar_url)} target="_blank" rel="noreferrer">Google Calendar</a> : null}</td>
             </tr>
           ))}
         </tbody>

@@ -19,6 +19,7 @@ export default function Shop() {
   const [bundles, setBundles] = useState<Record<string, unknown>[]>([]);
   const [selectedBundle, setSelectedBundle] = useState<number | null>(null);
   const [discountCode, setDiscountCode] = useState("");
+  const [discountSaved, setDiscountSaved] = useState(0);
   const [reviews, setReviews] = useState<Record<string, unknown>[]>([]);
   const [reviewName, setReviewName] = useState("");
   const [reviewRating, setReviewRating] = useState(5);
@@ -30,6 +31,8 @@ export default function Shop() {
   const poll = usePaymentPoll();
   useFormAbandon("shop_checkout", "checkout");
 
+  const [shopOpen, setShopOpen] = useState(true);
+  useEffect(() => { api.publicSettings().then((s) => setShopOpen(s.shop_open !== false)).catch(() => undefined); }, []);
   useEffect(() => {
     api.listBundles().then((r) => setBundles(r.results)).catch(() => setBundles([]));
     api
@@ -68,6 +71,7 @@ export default function Shop() {
       const res = await api.shopCheckout(selectedBundle
         ? { bundle: selectedBundle, quantity, phone, email, name, discount_code: discountCode }
         : { product: selected, quantity, phone, email, name, discount_code: discountCode });
+      if (res.discount_amount_ksh) setDiscountSaved(res.discount_amount_ksh);
       poll.start(res.checkout_id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Checkout could not start.");
@@ -79,6 +83,7 @@ export default function Shop() {
       <h1>Shop</h1>
       <CmsSections pageKey="shop" />
       <p>Merchandise and materials supporting AIK — pay with M-Pesa STK Push.</p>
+      {!shopOpen && <p className="error" role="alert">The shop is temporarily paused — please check back soon.</p>}
       {error && <p className="error">{error}</p>}
       <div className="card-grid">
         {products.map((p) => (
@@ -179,10 +184,10 @@ export default function Shop() {
           </label>
           {poll.state.phase !== "idle" && (
             <p className="status" role="status">
-              {pollMessage(poll.state, "Asante! Your order is confirmed.")}
+              {pollMessage(poll.state, `Asante! Your order is confirmed.${discountSaved ? ` You saved KES ${discountSaved.toLocaleString()} with your discount.` : ""}`)}
             </p>
           )}
-          <button type="submit" className="btn primary">
+          <button type="submit" className="btn primary" disabled={!shopOpen}>
             Pay with M-Pesa
           </button>
         </form>

@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from apps.core.phones import normalize_ke_phone
-from .models import Petition, PetitionAttachment, Signature
+from .models import Petition, PetitionAttachment, PetitionUpdate, Signature
 
 
 class PetitionAttachmentSerializer(serializers.ModelSerializer):
@@ -11,8 +11,15 @@ class PetitionAttachmentSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "petition", "created_at"]
 
 
+class PetitionUpdateReadSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PetitionUpdate
+        fields = ["id", "title", "body", "created_at"]
+
+
 class PetitionSerializer(serializers.ModelSerializer):
     attachments = PetitionAttachmentSerializer(many=True, read_only=True)
+    updates = PetitionUpdateReadSerializer(many=True, read_only=True)
     signature_count = serializers.SerializerMethodField()
     progress_pct = serializers.SerializerMethodField()
 
@@ -20,7 +27,7 @@ class PetitionSerializer(serializers.ModelSerializer):
         model = Petition
         fields = ["id", "title", "slug", "summary", "the_ask", "target_authority", "body",
                   "goal_count", "status", "endorsed_by_aik", "image_url", "starts_at", "ends_at",
-                  "signature_count", "progress_pct", "attachments", "created_at"]
+                  "signature_count", "progress_pct", "attachments", "updates", "created_at"]
 
     def get_signature_count(self, obj):
         return obj.signatures.filter(status="verified").count()
@@ -66,3 +73,10 @@ class SignSerializer(serializers.Serializer):
         if not phone:
             raise serializers.ValidationError("Enter a valid Kenyan phone number.")
         return phone
+
+
+class PetitionUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PetitionUpdate
+        fields = ["id", "petition", "title", "body", "created_at"]
+        read_only_fields = ["id", "petition", "created_at"]

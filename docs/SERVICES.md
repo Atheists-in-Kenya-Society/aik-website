@@ -331,3 +331,24 @@ retried from the popup. Tickets and confirmations carry a
 **Google Calendar** deep link (`google_calendar_url`, also on the
 public event cards) plus the `.ics` download. Full events waitlist
 without charging.
+
+## This iteration
+
+- **Feature toggles enforced publicly:** `maintenance_mode` gates the
+  whole site (staff portal exempt), `registrations_open` /
+  `donations_open` / `shop_open` / `petitions_open` disable their flows
+  with explanatory notices, `tracking_enabled=false` forces
+  essential-only tracking. Membership fees are public at
+  `GET /api/memberships/fees/`.
+- **Petition updates:** staff post progress updates (optionally emailed
+  to opted-in verified signers); they render as a timeline on the
+  public petition page and inside the petition payload.
+- **Chat:** own-message deletion (REST + UI), file attachments via the
+  shared uploader (Cloudinary or local), unread badges.
+- **Role enforcement:** the tap-to-select matrix compiles to Django
+  permissions and is enforced on exports, order notifications,
+  template test-sends and article publishing; legacy group-only staff
+  keep broad access until a policy is saved for their role.
+- **Editor:** word count/read time, slash insert menu, paste/drop
+  images, floating Settings button, and CSS-counter section numbering
+  in the canvas when enabled.

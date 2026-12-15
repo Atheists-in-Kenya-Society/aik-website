@@ -100,3 +100,14 @@ class PetitionAttachment(TimeStampedModel):
 
     def __str__(self):  # pragma: no cover - trivial
         return f"[{self.kind}] {self.title}"
+
+
+class PetitionUpdate(TimeStampedModel):
+    """A progress post on a petition (staff-published, shown publicly)."""
+
+    petition = models.ForeignKey(Petition, on_delete=models.CASCADE, related_name="updates")
+    title = models.CharField(max_length=220)
+    body = models.TextField()
+
+    class Meta:
+        ordering = ["-created_at"]

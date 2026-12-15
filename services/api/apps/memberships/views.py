@@ -240,3 +240,15 @@ class MemberExportView(APIView):
         resp = HttpResponse(out.getvalue(), content_type="text/csv")
         resp["Content-Disposition"] = 'attachment; filename="aik-members.csv"'
         return resp
+
+
+class FeesView(APIView):
+    """Public membership fee schedule (KES) for the Join page."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = []
+
+    def get(self, request):
+        from django.conf import settings
+        return Response({"fees_ksh": settings.AIK_FEES_KSH})

@@ -60,10 +60,11 @@ class NotificationTemplateViewSet(viewsets.ModelViewSet):
         if not recipient:
             return Response({"message": "recipient is required."}, status=400)
         context = request.data.get("context") if isinstance(request.data.get("context"), dict) else {"name": "Tester"}
+        campaign = str(request.data.get("campaign", ""))
         if tpl.channel == Notification.Channel.SMS:
-            n = services.queue_sms(recipient, template_key=tpl.key, context=context, related_ref="template-test")
+            n = services.queue_sms(recipient, template_key=tpl.key, context=context, related_ref="template-test", campaign=campaign)
         else:
-            n = services.queue_email(recipient, template_key=tpl.key, context=context, related_ref="template-test")
+            n = services.queue_email(recipient, template_key=tpl.key, context=context, related_ref="template-test", campaign=campaign)
         return Response({"success": True, "id": n.id, "status": n.status})
 
 

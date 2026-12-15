@@ -3,20 +3,20 @@ from . import providers
 from .models import Notification
 
 
-def queue_email(to: str, subject: str = "", body: str = "", related_ref: str = "", template_key: str = "", context: dict | None = None) -> Notification:
+def queue_email(to: str, subject: str = "", body: str = "", related_ref: str = "", template_key: str = "", context: dict | None = None, campaign: str = "") -> Notification:
     if template_key:
         subject, body = render_template(template_key, subject, body, context or {})
     n = Notification.objects.create(channel=Notification.Channel.EMAIL, recipient=to,
                                     subject=subject, body=body, related_ref=related_ref,
-                                    template_key=template_key)
+                                    template_key=template_key, campaign=campaign)
     return dispatch(n)
 
 
-def queue_sms(phone254: str, message: str = "", related_ref: str = "", template_key: str = "", context: dict | None = None) -> Notification:
+def queue_sms(phone254: str, message: str = "", related_ref: str = "", template_key: str = "", context: dict | None = None, campaign: str = "") -> Notification:
     if template_key:
         _, message = render_template(template_key, "", message, context or {})
     n = Notification.objects.create(channel=Notification.Channel.SMS, recipient=phone254,
-                                    body=message, related_ref=related_ref, template_key=template_key)
+                                    body=message, related_ref=related_ref, template_key=template_key, campaign=campaign)
     return dispatch(n)
 
 
@@ -71,6 +71,7 @@ def notification_stats(days: int = 30) -> dict:
         "total": qs.count(),
         "by_channel": dict(qs.values("channel").annotate(n=Count("id")).values_list("channel", "n")),
         "by_status": dict(qs.values("status").annotate(n=Count("id")).values_list("status", "n")),
+        "by_campaign": list(qs.exclude(campaign="").values("campaign").annotate(n=Count("id")).order_by("-n")[:10]),
         "by_template": list(qs.exclude(template_key="").values("template_key", "channel")
                             .annotate(n=Count("id")).order_by("-n")[:15]),
         "delivery_rate_pct": round(100 * qs.filter(status="sent").count() / qs.count(), 1) if qs.count() else 0.0,

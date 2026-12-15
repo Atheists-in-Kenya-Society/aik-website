@@ -99,3 +99,15 @@ class ChatAttachmentTests(TestCase):
         msg = ChatMessage.objects.get()
         self.assertIn("note", msg.attachment_file.name)
         self.assertTrue(msg.attachment_file.name.endswith(".txt"))
+
+
+class ChatDeleteTests(TestCase):
+    def test_only_sender_can_delete(self):
+        a = get_user_model().objects.create_superuser("dela", "da@x.co.ke", "password12345")
+        b = get_user_model().objects.create_user("delb", "db@x.co.ke", "password12345")
+        b.is_staff = True; b.save()
+        ca = APIClient(); ca.force_authenticate(user=a)
+        cb = APIClient(); cb.force_authenticate(user=b)
+        msg = ca.post("/api/chat/messages/", {"conversation": "team", "body": "delete me"}, format="json").json()
+        self.assertEqual(cb.delete(f"/api/chat/messages/{msg['id']}/").status_code, 403)
+        self.assertEqual(ca.delete(f"/api/chat/messages/{msg['id']}/").status_code, 200)

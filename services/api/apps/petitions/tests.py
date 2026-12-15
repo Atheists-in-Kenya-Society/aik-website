@@ -125,3 +125,20 @@ class ImportAndAnalyticsTests(TestCase):
         r = c.get(f"/api/petitions/petitions/{self.petition.slug}/analytics/")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(len(r.json()["daily"]["labels"]), 30)
+
+
+class PetitionUpdateTests(TestCase):
+    def setUp(self):
+        self.petition = Petition.objects.create(
+            title="Base petition", slug="base-petition", summary="S", the_ask="A",
+            target_authority="X", goal_count=100, status=Petition.Status.LIVE)
+
+    def test_staff_posts_update_and_public_lists(self):
+        from django.contrib.auth import get_user_model
+        staff = get_user_model().objects.create_superuser("upd", "u@x.co.ke", "password12345")
+        c = APIClient(); c.force_authenticate(user=staff)
+        r = c.post(f"/api/petitions/petitions/{self.petition.slug}/updates/",
+                   {"title": "Good hearing", "body": "The committee heard us today."}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        listed = self.client.get(f"/api/petitions/petitions/{self.petition.slug}/updates/")
+        self.assertEqual(listed.json()[0]["title"], "Good hearing")

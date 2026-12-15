@@ -217,6 +217,7 @@ export interface Petition {
   signature_count: number;
   progress_pct: number | null;
   attachments?: PetitionAttachment[];
+  updates?: { id: number; title: string; body: string; created_at: string }[];
 }
 
 export interface MediaItem {

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { api } from "./api/client";
+
 import About from "./pages/About";
 import Admin from "./pages/Admin";
 import ArticleDetail from "./pages/ArticleDetail";
@@ -66,6 +68,16 @@ function pageFromPath(pathname: string): Page {
 
 export default function App() {
   const [page, setPage] = useState<Page>(() => pageFromPath(window.location.pathname));
+  const [maintenance, setMaintenance] = useState(false);
+
+  useEffect(() => {
+    api.publicSettings()
+      .then((s) => {
+        setMaintenance(Boolean(s.maintenance_mode));
+        if (s.tracking_enabled === false) localStorage.setItem("aik_tracking_consent", "essential");
+      })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const onPop = () => setPage(pageFromPath(window.location.pathname));

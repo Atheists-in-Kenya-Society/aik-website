@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import CmsSections from "../components/CmsSections";
 
@@ -26,6 +26,12 @@ export default function Join() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const poll = usePaymentPoll();
+  const [fees, setFees] = useState<Record<string, number>>({});
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    api.getFees().then((r) => setFees(r.fees_ksh)).catch(() => undefined);
+    api.publicSettings().then((s) => setOpen(s.registrations_open !== false)).catch(() => undefined);
+  }, []);
   useFormAbandon("join", String(step));
   const [form, setForm] = useState<JoinForm>({
     full_name: "",
@@ -80,6 +86,7 @@ export default function Join() {
     <main className="wide-page">
       <h1>Join AIK</h1>
       <CmsSections pageKey="join" />
+      {!open && <p className="error" role="alert">Registrations are temporarily paused. Please WhatsApp us on +254 799 919 666 to join the waitlist.</p>}
       <div className="join-layout">
         <aside className="form-card join-info">
           <h2>Why join?</h2>
@@ -202,12 +209,12 @@ export default function Join() {
             </button>
           )}
           {step < 4 ? (
-            <button type="button" className="btn primary" onClick={next} disabled={busy}>
+            <button type="button" className="btn primary" onClick={next} disabled={busy || !open}>
               Continue
             </button>
           ) : (
             <button type="submit" className="btn primary" disabled={busy}>
-              Pay with M-Pesa
+              Pay with M-Pesa{fees[form.membership_type] ? ` — KES ${fees[form.membership_type].toLocaleString()}` : ""}
             </button>
           )}
         </div>

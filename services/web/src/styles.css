@@ -511,3 +511,7 @@ main.wide-page { max-width: 1180px; }
   .wizard-steps { flex-wrap: nowrap; overflow-x: auto; }
   .wizard-steps li { flex-shrink: 0; }
 }
+.numbered-sections .tiptap-canvas { counter-reset: ab-h2; }
+.numbered-sections .tiptap-canvas h2 { counter-increment: ab-h2; }
+.numbered-sections .tiptap-canvas h2::before { content: counter(ab-h2) ". "; color: var(--brand-orange-dark); }
+.chat-delete { float: right; color: #fca5a5; }

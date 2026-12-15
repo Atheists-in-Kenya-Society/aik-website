@@ -10,8 +10,8 @@ from rest_framework.views import APIView
 from apps.core.models import audit
 from apps.core.permissions import staff_role
 from . import services
-from .models import Petition, PetitionAttachment, Signature
-from .serializers import (OtpRequestSerializer, PetitionAttachmentSerializer,
+from .models import Petition, PetitionAttachment, PetitionUpdate, Signature
+from .serializers import (OtpRequestSerializer, PetitionAttachmentSerializer, PetitionUpdateSerializer,
                           PetitionSerializer, SignSerializer, SignatureSerializer)
 
 PetitionOfficerWrite = staff_role("Petitions Officer", "AIK Super Admin")
@@ -56,6 +56,29 @@ class PetitionViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         serializer.save(petition=petition)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["get", "post"], url_path="updates")
+    def updates(self, request, slug=None):
+        """Public timeline (GET) + staff progress posts (POST, optionally
+        notifying verified signers who opted into communications)."""
+        petition = self.get_object()
+        if request.method == "GET":
+            return Response(PetitionUpdateSerializer(petition.updates.all(), many=True).data)
+        if not services_user_is_officer(request.user):
+            return Response({"message": "Petitions Officers only."}, status=403)
+        serializer = PetitionUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        update = serializer.save(petition=petition)
+        notified = 0
+        if str(request.data.get("notify_signers", "")).lower() in ("1", "true", "yes"):
+            from apps.notifications import services as notify
+            for sig in petition.signatures.filter(status="verified").exclude(email=""):
+                if sig.consent_comms:
+                    notify.queue_email(sig.email, f"Update: {petition.title}",
+                                       f"{update.title}\n\n{update.body}\n", related_ref=f"petition-update:{petition.slug}")
+                    notified += 1
+        audit(request.user, "petition_update_posted", petition.slug)
+        return Response({**PetitionUpdateSerializer(update).data, "notified": notified}, status=201)
 
     def perform_update(self, serializer):
         was_live = serializer.instance.status == Petition.Status.LIVE

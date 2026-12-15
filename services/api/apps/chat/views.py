@@ -63,7 +63,7 @@ class ConversationsView(APIView):
         team_unread = ChatMessage.objects.filter(
             kind=ChatMessage.Kind.TEAM).exclude(sender=request.user).exclude(read_receipts__user=request.user).count()
         convs[0]["unread"] = team_unread
-        return Response({"conversations": convs})
+        return Response({"me": {"id": request.user.id, "username": request.user.username}, "conversations": convs})
 
 
 class MessagesView(APIView):
@@ -113,3 +113,16 @@ class UnreadCountView(APIView):
     def get(self, request):
         unread = ChatMessage.objects.filter().exclude(sender=request.user).exclude(read_receipts__user=request.user).count()
         return Response({"unread": unread})
+
+
+class ChatMessageDeleteView(APIView):
+    permission_classes = [permissions.IsAdminUser]
+
+    def delete(self, request, pk):
+        message = ChatMessage.objects.filter(id=pk).first()
+        if message is None:
+            return Response({"message": "Message not found."}, status=404)
+        if message.sender_id != request.user.id and not request.user.is_superuser:
+            return Response({"message": "You can only delete your own messages."}, status=403)
+        message.delete()
+        return Response({"success": True})

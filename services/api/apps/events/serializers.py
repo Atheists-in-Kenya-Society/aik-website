@@ -43,12 +43,20 @@ class EventSerializer(serializers.ModelSerializer):
 
 class AttendeeSerializer(serializers.ModelSerializer):
     event_title = serializers.CharField(source="event.title", read_only=True)
+    event_starts_at = serializers.DateTimeField(source="event.starts_at", read_only=True)
+    event_venue = serializers.CharField(source="event.venue", read_only=True)
+    google_calendar_url = serializers.SerializerMethodField()
+
+    def get_google_calendar_url(self, obj):
+        from . import services
+        return services.google_calendar_url(obj.event)
 
     class Meta:
         model = Attendee
         fields = ["id", "event", "event_title", "name", "email", "phone", "guests",
                   "ticket_code", "checked_in", "status", "tracking_id", "occurrence_at",
-                  "notes", "source", "created_at"]
+                  "notes", "event_starts_at", "event_venue", "google_calendar_url",
+                  "source", "created_at"]
 
 
 

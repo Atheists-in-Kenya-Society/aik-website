@@ -170,7 +170,7 @@ export const api = {
       `/api/shop/orders/${encodeURIComponent(reference)}/?phone=${encodeURIComponent(phone)}`,
     ),
   shopCheckout: (data: Record<string, unknown>) =>
-    request<StkInitiated & { reference: string }>("/api/shop/checkout/", {
+    request<StkInitiated & { reference: string; discount_amount_ksh?: number }>("/api/shop/checkout/", {
       method: "POST",
       body: JSON.stringify(data),
     }),
@@ -437,7 +437,15 @@ adminArticles: () => request<Paginated<Article>>("/api/content/articles/"),
     request<{ configured: boolean; cloud_name?: string; api_key?: string; timestamp?: number; signature?: string; folder?: string; upload_url?: string }>(
       "/api/media/cloudinary-signature/", { method: "POST", body: "{}" },
     ),
-  chatConversations: () => request<{ conversations: Record<string, unknown>[] }>("/api/chat/conversations/"),
+  chatConversations: () =>
+    request<{ me: { id: number; username: string }; conversations: Record<string, unknown>[] }>("/api/chat/conversations/"),
+  deleteChatMessage: (id: number) =>
+    request<{ success: boolean }>(`/api/chat/messages/${id}/`, { method: "DELETE" }),
+  getFees: () => request<{ fees_ksh: Record<string, number> }>("/api/memberships/fees/"),
+  createPetitionUpdate: (slug: string, data: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/petitions/petitions/${encodeURIComponent(slug)}/updates/`, {
+      method: "POST", body: JSON.stringify(data),
+    }),
   chatMessages: (conversation: string) =>
     request<{ results: Record<string, unknown>[] }>(`/api/chat/messages/?conversation=${encodeURIComponent(conversation)}`),
   chatSend: async (conversation: string, body: string, attachment?: { url?: string; name?: string; file?: File }) => {

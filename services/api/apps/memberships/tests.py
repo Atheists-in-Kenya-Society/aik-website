@@ -143,3 +143,10 @@ class AutoLinkTests(TestCase):
         r = c.get("/api/memberships/me/")
         self.assertTrue(r.json()["has_profile"], r.content)
         self.assertEqual(r.json()["member"]["member_ref"], "AIK-2026-LINK1")
+
+
+class FeesEndpointTests(TestCase):
+    def test_public_fees(self):
+        r = self.client.get("/api/memberships/fees/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIn("individual", r.json()["fees_ksh"])
