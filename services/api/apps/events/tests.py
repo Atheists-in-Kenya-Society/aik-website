@@ -95,11 +95,18 @@ class WaitlistAndRecurringTests(TestCase):
 
     def test_recurring_generation_idempotent(self):
         created = services.generate_recurring_events()
-        self.assertGreaterEqual(created, 9)  # 2 godless corners + 8 wednesdays approx
+        self.assertEqual(created, 2)
         self.assertEqual(services.generate_recurring_events(), 0)
-        self.assertTrue(Event.objects.filter(slug__startswith="godless-corner-").exists())
-        wed = Event.objects.filter(slug__startswith="atheist-wednesday-").first()
+        self.assertEqual(Event.objects.filter(slug__in=["godless-corner", "atheist-wednesday"]).count(), 2)
+        corner = Event.objects.get(slug="godless-corner")
+        wed = Event.objects.get(slug="atheist-wednesday")
         self.assertEqual(wed.starts_at.weekday(), 2)  # Wednesday (UTC date may shift, slug carries date)
+        old_tracking_id = wed.analytics_tracking_id
+        services.generate_recurring_events(now=wed.starts_at + timedelta(days=1))
+        wed.refresh_from_db()
+        self.assertNotEqual(wed.analytics_tracking_id, old_tracking_id)
+        self.assertEqual(wed.starts_at.weekday(), 2)
+        self.assertEqual(corner.title, "The Godless Corner")
 
 
 class SpotsLeftTests(TestCase):

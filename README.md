@@ -38,7 +38,7 @@ docker compose up --build          # web :5173 · api :8000 · db :5432
 docker compose exec api python manage.py createsuperuser   # staff account
 ```
 
-- Frontend: http://localhost:5173 (Join · Donate · Events · Resources · Shop · My AIK portal · News · Contact · Staff)
+- Frontend: http://localhost:5173 — real paths throughout: `/join` `/donate` `/events` `/petitions` `/media` `/resources` `/team` `/news` `/shop` `/contact` `/portal`, and the staff management portal at **`/staff`** — a standalone sidebar workspace (unique icon per section, charts, visitors, funds/expenses, petitions, media, advanced article editor) with public navigation hidden while inside; its **Preview website** switcher returns to the public site. Staff sign-in is challenge-based (password or Google → email OTP/TOTP + backup codes), with email invitations and role management for Super Admins.
 - API health: http://localhost:8000/api/health/
 - Staff login (web “Staff” page): username/password → token from
   `POST /api/auth/token/`, then sent as `Authorization: Token …`
@@ -58,7 +58,7 @@ footer and favicon.
 
 ```bash
 docker compose run --rm -e DB_ENGINE=sqlite --no-deps api python manage.py test
-# backend: 53 tests. Frontend type/build check runs inside the web image build:
+# backend: 59 tests. Frontend type/build check runs inside the web image build:
 docker compose build web
 ./scripts/verify.sh             # build + tests + boot + endpoint smoke checks
 ```

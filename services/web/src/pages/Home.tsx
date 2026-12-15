@@ -62,6 +62,51 @@ export default function Home({ go }: { go: (p: Page) => void }) {
         </article>
       </section>
 
+      <section>
+        <h2>What we do</h2>
+        <div className="card-grid">
+          <article>
+            <h3>Advocacy &amp; policy</h3>
+            <p>We engage government and media so public policy is made on evidence — not dogma — protecting freedom of religion, belief, speech and thought for everyone.</p>
+          </article>
+          <article>
+            <h3>Legal &amp; FoRB</h3>
+            <p>From our 2016 registration battle to the 2022 petition that tried to deregister us, we defend constitutional rights (Articles 8, 27, 32, 33) in court and in public.</p>
+            <p><a href="/resources">Explore the FoRB &amp; legal library →</a></p>
+          </article>
+          <article>
+            <h3>Community &amp; outreach</h3>
+            <p>The Godless Corner, Atheist Wednesday, nature walks and our WhatsApp community give non-religious Kenyans a welcoming place to belong — no belief required.</p>
+            <p><a href="/events">See upcoming events →</a></p>
+          </article>
+          <article>
+            <h3>Education &amp; media</h3>
+            <p>Weekly articles, statements, books, podcasts, masterclasses and recordings that equip freethinkers and curious readers alike.</p>
+            <p><a href="/media">Browse the media library →</a></p>
+          </article>
+        </div>
+      </section>
+
+      <section className="form-card">
+        <h2>Our story</h2>
+        <p>
+          AIK was registered on <strong>17 February 2016</strong> — the first atheist organisation in
+          Kenya. Two months later the Registrar suspended us; in 2019 the High Court quashed that
+          suspension. In 2022 a petition sought our deregistration; the court dismissed it. We are
+          an associate member of <strong>Humanists International</strong>, the global humanist
+          movement, and we keep showing up: in courtrooms, in the media, and in community — every fortnight.
+        </p>
+      </section>
+
+      <section>
+        <h2>Frequently asked questions</h2>
+        <details className="faq"><summary>What is atheism?</summary><p>Simply the absence of belief in deities. Nothing more — atheists hold every other view under the sun, and AIK exists to make sure “none” is never a reason for discrimination.</p></details>
+        <details className="faq"><summary>Is my membership or donation private?</summary><p>Yes. We never publish member or donor lists. Communications are opt-in, STK receipts go only to you, and sponsorship cases use pseudonyms unless a person explicitly consents otherwise.</p></details>
+        <details className="faq"><summary>How do I join, and what does it cost?</summary><p>Use the multi-step Join page — it confirms the 18+/citizenship eligibility from our Terms, then sends an M-Pesa STK Push for the membership fee. Your membership activates the moment the payment confirms.</p></details>
+        <details className="faq"><summary>Where do donations go?</summary><p>To staff-managed funds you can review on the Donate page — coffee for volunteers, the media team, sponsorships, legal defence and the mission. Each fund publishes its raised-vs-spent transparency summary.</p></details>
+        <details className="faq"><summary>I’m not an atheist — can I still come to events?</summary><p>Absolutely. The Godless Corner and Atheist Wednesday welcome atheists, agnostics, humanists, skeptics and the simply curious.</p></details>
+      </section>
+
       {nextEvent && (
         <section className="notice">
           <strong>Next event:</strong> {nextEvent.title} —{" "}

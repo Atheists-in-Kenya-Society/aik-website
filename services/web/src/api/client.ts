@@ -100,6 +100,14 @@ export const api = {
     setToken(body.token);
     return body.token;
   },
+  staffLogin: (data: Record<string, string>) => request<{ challenge: string; method: "email" | "totp"; email_hint: string; expires_in: number }>("/api/auth/staff/", { method: "POST", body: JSON.stringify(data) }),
+  staffVerify: (challenge: string, code: string) => request<{ token: string; username: string }>("/api/auth/staff/verify/", { method: "POST", body: JSON.stringify({ challenge, code }) }),
+  staffDirectory: () => request<{ results: Record<string, unknown>[] }>("/api/auth/staff/directory/"),
+  updateStaff: (data: Record<string, unknown>) => request<{ success: boolean }>("/api/auth/staff/directory/", { method: "PATCH", body: JSON.stringify(data) }),
+  staffInvites: () => request<{ roles: string[]; results: Record<string, unknown>[] }>("/api/auth/staff/invites/"),
+  inviteStaff: (email: string, role: string) => request<{ success: boolean }>("/api/auth/staff/invites/", { method: "POST", body: JSON.stringify({ email, role }) }),
+  acceptStaffInvite: (token: string, password: string) => request<{ success: boolean }>("/api/auth/staff/invites/accept/", { method: "POST", body: JSON.stringify({ token, password }) }),
+  staffSecurity: (data?: Record<string, string>) => request<Record<string, unknown>>("/api/auth/staff/security/", { method: data ? "POST" : "GET", ...(data ? { body: JSON.stringify(data) } : {}) }),
   adminPayments: () => request<Paginated<AdminPayment>>("/api/payments/"),
   adminMembers: () => request<Paginated<AdminMember>>("/api/memberships/"),
 
@@ -152,6 +160,8 @@ export const api = {
   adminAttendees: () => request<Paginated<Record<string, unknown>>>("/api/events/attendees/"),
   adminSubscribers: () => request<Paginated<Record<string, unknown>>>("/api/content/subscribers/"),
   adminEnquiries: () => request<Paginated<Record<string, unknown>>>("/api/content/enquiries/"),
+  adminInboundEmails: () => request<Paginated<Record<string, unknown>>>("/api/content/inbound-email/"),
+  updateInboundEmail: (id: number, status: string) => request<Record<string, unknown>>(`/api/content/inbound-email/${id}/`, { method: "PATCH", body: JSON.stringify({ status }) }),
   adminNotifications: () => request<Paginated<Record<string, unknown>>>("/api/notifications/"),
   updateMemberStatus: (id: number, statusValue: string) =>
     request<{ success: boolean }>(`/api/memberships/${id}/status/`, {
@@ -237,5 +247,40 @@ export const api = {
     if (!res.ok) throw new Error(String(body["detail"] ?? `Create failed (${res.status})`));
     return body as unknown as MediaItem;
   },
-  visitorStats: () => request<VisitorStats>("/api/tracking/stats/")
+  visitorStats: () => request<VisitorStats>("/api/tracking/stats/"),
+adminArticles: () => request<Paginated<Article>>("/api/content/articles/"),
+  articleSave: async (form: FormData, id?: number): Promise<Article> => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/api/content/articles/${id ? `${id}/` : ""}`, {
+      method: id ? "PATCH" : "POST",
+      headers: token ? { Authorization: `Token ${token}` } : {},
+      body: form,
+    });
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) throw new Error(String(body["detail"] ?? `Save failed (${res.status})`));
+    return body as unknown as Article;
+  },
+  uploadPetitionAttachment: async (slug: string, form: FormData): Promise<unknown> => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/api/petitions/petitions/${encodeURIComponent(slug)}/attachments/`, {
+      method: "POST",
+      headers: token ? { Authorization: `Token ${token}` } : {},
+      body: form,
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(String((body as Record<string, unknown>)["detail"] ?? `Upload failed (${res.status})`));
+    return body;
+  },
+  adminOrders: () => request<Paginated<Record<string, unknown>>>("/api/shop/orders/"),
+  providerStatus: () =>
+    request<Record<string, unknown>>("/api/notifications/providers/"),
+  // Analytics charts + recurring events + member detail updates
+  timeseries: (days = 30) =>
+    request<{ labels: string[]; series: Record<string, number[]> }>(`/api/analytics/timeseries/?days=${days}`),
+  refreshRecurring: () =>
+    request<{ success: boolean }>("/api/events/refresh-recurring/", { method: "POST", body: "{}" }),
+  updateMember: (id: number, data: Record<string, unknown>) =>
+    request<{ success: boolean }>(`/api/memberships/${id}/status/`, {
+      method: "PATCH", body: JSON.stringify(data),
+    })
 };

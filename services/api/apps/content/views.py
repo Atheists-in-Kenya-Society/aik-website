@@ -2,6 +2,9 @@
 (double opt-in), contact/volunteer enquiries, FoRB/legal resource library,
 media kit, and the RSS feed."""
 from rest_framework import permissions, status, viewsets
+from django.conf import settings
+from django.utils import timezone
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 
 from apps.core.permissions import staff_role
 
@@ -11,8 +14,8 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from . import services
-from .models import Article, Enquiry, Subscriber
-from .serializers import ArticleSerializer, EnquirySerializer, SubscriberSerializer, SubscribeSerializer
+from .models import Article, Enquiry, InboundEmail, Subscriber
+from .serializers import ArticleSerializer, EnquirySerializer, InboundEmailSerializer, SubscriberSerializer, SubscribeSerializer
 
 
 class PublicWriteThrottle(AnonRateThrottle):
@@ -21,6 +24,7 @@ class PublicWriteThrottle(AnonRateThrottle):
 
 class ArticleViewSet(viewsets.ModelViewSet):
     serializer_class = ArticleSerializer
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
     permission_classes = [StaffWriteOrReadOnly]
     filterset_fields = ["category", "is_published"]
     search_fields = ["title", "body"]
@@ -32,16 +36,23 @@ class ArticleViewSet(viewsets.ModelViewSet):
         return qs.filter(is_published=True)
 
     def perform_create(self, serializer):
-        serializer.save()
-        article = serializer.instance
+        article = serializer.save()
         if article.is_published:
+            if not article.published_at:
+                from django.utils import timezone
+                article.published_at = timezone.now()
+                article.save(update_fields=["published_at", "updated_at"])
             services.notify_new_article(article)
 
     def perform_update(self, serializer):
         was_published = serializer.instance.is_published
-        serializer.save()
-        if not was_published and serializer.instance.is_published:
-            services.notify_new_article(serializer.instance)
+        article = serializer.save()
+        if article.is_published and not article.published_at:
+            from django.utils import timezone
+            article.published_at = timezone.now()
+            article.save(update_fields=["published_at", "updated_at"])
+        if not was_published and article.is_published:
+            services.notify_new_article(article)
 
 
 class SubscribeView(APIView):
@@ -98,6 +109,45 @@ class EnquiryListView(viewsets.ReadOnlyModelViewSet):
     serializer_class = EnquirySerializer
     permission_classes = [permissions.IsAdminUser]
     filterset_fields = ["type", "status"]
+
+
+class InboundEmailViewSet(viewsets.ModelViewSet):
+    http_method_names = ["get", "patch", "head", "options"]
+    queryset = InboundEmail.objects.order_by("-received_at")
+    serializer_class = InboundEmailSerializer
+    permission_classes = [permissions.IsAdminUser]
+    filterset_fields = ["status"]
+
+    def partial_update(self, request, *args, **kwargs):
+        row = self.get_object()
+        new_status = request.data.get("status")
+        if new_status not in ("new", "handled"):
+            return Response({"message": "Status must be new or handled."}, status=400)
+        row.status = new_status
+        row.save(update_fields=["status", "updated_at"])
+        return Response(InboundEmailSerializer(row).data)
+
+
+class InboundEmailWebhook(APIView):
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = []
+
+    def post(self, request):
+        expected = getattr(settings, "INBOUND_EMAIL_WEBHOOK_SECRET", "")
+        if not expected or request.headers.get("X-AIK-Inbound-Secret", "") != expected:
+            return Response({"message": "Forbidden."}, status=403)
+        data = request.data if isinstance(request.data, dict) else {}
+        message_id = str(data.get("message_id", "")).strip()
+        sender = str(data.get("sender", "")).strip().lower()
+        if not message_id or "@" not in sender:
+            return Response({"message": "message_id and sender are required."}, status=400)
+        row, created = InboundEmail.objects.get_or_create(message_id=message_id, defaults={
+            "sender": sender, "sender_name": str(data.get("sender_name", ""))[:190],
+            "subject": str(data.get("subject", ""))[:255], "body": str(data.get("body", ""))[:50000],
+            "received_at": data.get("received_at") or timezone.now(),
+        })
+        return Response({"success": True, "id": row.id, "created": created}, status=201 if created else 200)
 
 
 import html as _html

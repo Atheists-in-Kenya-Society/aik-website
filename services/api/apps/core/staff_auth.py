@@ -1,0 +1,289 @@
+"""Staff invitations, password/email/TOTP authentication, and Google ID tokens."""
+import base64
+import hashlib
+import hmac
+import json
+import secrets
+import struct
+import urllib.parse
+import urllib.request
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.models import Group
+from django.core.mail import send_mail
+from django.utils import timezone
+from rest_framework import permissions, status
+from rest_framework.authtoken.models import Token
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import StaffChallenge, StaffInvite, StaffSecurity
+from .permissions import ALL_STAFF_GROUPS, user_has_role
+
+
+def digest(value):
+    return hmac.new(settings.SECRET_KEY.encode(), value.encode(), hashlib.sha256).hexdigest()
+
+
+def new_totp_secret():
+    return base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+
+
+def totp(secret, at=None):
+    at = at or timezone.now().timestamp()
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+    counter = int(at // 30)
+    msg = struct.pack(">Q", counter)
+    h = hmac.new(key, msg, hashlib.sha1).digest()
+    offset = h[-1] & 15
+    number = struct.unpack(">I", h[offset:offset + 4])[0] & 0x7fffffff
+    return f"{number % 1_000_000:06d}"
+
+
+def valid_totp(secret, value):
+    if not value or not str(value).isdigit():
+        return False
+    now = timezone.now().timestamp()
+    return any(hmac.compare_digest(totp(secret, now + offset * 30), str(value)) for offset in (-1, 0, 1))
+
+
+def start_challenge(user):
+    security, _ = StaffSecurity.objects.get_or_create(user=user)
+    method = "totp" if security.totp_enabled else "email"
+    raw = secrets.token_urlsafe(24)
+    code = f"{secrets.randbelow(1_000_000):06d}" if method == "email" else ""
+    ttl = int(getattr(settings, "STAFF_OTP_TTL_MINUTES", 10))
+    challenge = StaffChallenge.objects.create(
+        user=user, code_hash=(f"{digest(code)}:{digest(raw)}" if code else f"totp:{digest(raw)}"), method=method,
+        expires_at=timezone.now() + timedelta(minutes=ttl),
+    )
+    if method == "email":
+        send_mail("Your AIK staff sign-in code", f"Your verification code is {code}. It expires in {ttl} minutes.",
+                  settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=False)
+    return {"challenge": raw, "method": method, "email_hint": mask_email(user.email), "expires_in": ttl * 60}
+
+
+def mask_email(email):
+    if "@" not in (email or ""):
+        return ""
+    name, domain = email.split("@", 1)
+    return f"{name[:1]}{'•' * min(5, max(2, len(name) - 1))}@{domain}"
+
+
+def complete_challenge(raw, code):
+    rows = StaffChallenge.objects.select_related("user").filter(
+        expires_at__gt=timezone.now(), attempts__lt=5,
+    )
+    row = rows.filter(method="email", code_hash__endswith=f":{digest(raw)}").first()
+    if row is None:
+        row = rows.filter(method="totp", code_hash=f"totp:{digest(raw)}").first()
+    if not row:
+        return None
+    row.attempts += 1
+    row.save(update_fields=["attempts", "updated_at"])
+    if row.method == "email":
+        expected, _ = row.code_hash.split(":", 1)
+        valid = hmac.compare_digest(expected, digest(str(code)))
+    else:
+        security = StaffSecurity.objects.get(user=row.user)
+        valid = security.totp_enabled and valid_totp(security.totp_secret, str(code))
+        if not valid:
+            digest_backup = digest(f"backup:{str(code).replace('-','').upper()}")
+            if digest_backup in (security.backup_code_hashes or []):
+                security.backup_code_hashes = [h for h in security.backup_code_hashes if h != digest_backup]
+                security.save(update_fields=["backup_code_hashes", "updated_at"])
+                valid = True
+    if not valid:
+        return None
+    StaffChallenge.objects.filter(user=row.user).delete()
+    token, _ = Token.objects.get_or_create(user=row.user)
+    return row.user, token.key
+
+
+class StaffLoginView(APIView):
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = []
+
+    def post(self, request):
+        if request.data.get("credential"):
+            user = google_staff_user(request.data["credential"])
+        else:
+            user = authenticate(request, username=request.data.get("username", ""),
+                                password=request.data.get("password", ""))
+        if not user or not user.is_active or not user.is_staff or not user.email:
+            return Response({"message": "Invalid staff sign-in details."}, status=status.HTTP_401_UNAUTHORIZED)
+        try:
+            result = start_challenge(user)
+        except Exception:
+            return Response({"message": "Could not send a verification code. Check staff email configuration."},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response(result)
+
+
+class StaffVerifyView(APIView):
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = []
+
+    def post(self, request):
+        result = complete_challenge(str(request.data.get("challenge", "")), str(request.data.get("code", "")))
+        if not result:
+            return Response({"message": "Code is invalid or expired."}, status=status.HTTP_400_BAD_REQUEST)
+        user, token = result
+        return Response({"token": token, "username": user.get_username()})
+
+
+def google_staff_user(credential):
+    client_id = getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "")
+    if not client_id:
+        return None
+    try:
+        url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": credential})
+        with urllib.request.urlopen(url, timeout=5) as response:
+            payload = json.loads(response.read().decode())
+        if payload.get("aud") != client_id or payload.get("email_verified") != "true":
+            return None
+        return get_user_model().objects.filter(email__iexact=payload.get("email", ""), is_staff=True).first()
+    except Exception:
+        return None
+
+
+class IsSuperAdmin(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return user_has_role(request.user, "AIK Super Admin")
+
+
+class StaffInviteView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    def get(self, request):
+        return Response({"roles": ALL_STAFF_GROUPS,
+                         "results": list(StaffInvite.objects.order_by("-id").values("id", "email", "role", "expires_at", "accepted_at"))})
+
+    def post(self, request):
+        email = str(request.data.get("email", "")).strip().lower()
+        role = str(request.data.get("role", ""))
+        if role not in ALL_STAFF_GROUPS or not email or "@" not in email:
+            return Response({"message": "Provide a valid email and staff role."}, status=400)
+        User = get_user_model()
+        existing = User.objects.filter(email__iexact=email).first()
+        if existing and existing.is_active:
+            return Response({"message": "An active account already uses this email."}, status=409)
+        if existing:
+            user = existing
+            user.is_staff = True
+            user.save(update_fields=["is_staff"])
+        else:
+            base = email.split("@", 1)[0][:120]
+            username = base
+            while User.objects.filter(username=username).exists():
+                username = f"{base[:105]}-{secrets.token_hex(4)}"
+            user = User.objects.create_user(username=username, email=email, is_active=False, is_staff=True)
+        user.groups.clear()
+        user.groups.add(Group.objects.get_or_create(name=role)[0])
+        raw = secrets.token_urlsafe(32)
+        invite = StaffInvite.objects.create(email=email, role=role, token_hash=digest(raw),
+                    expires_at=timezone.now() + timedelta(days=7), invited_by=request.user)
+        link = request.build_absolute_uri(f"/staff?invite={raw}")
+        send_mail("You are invited to the AIK staff portal", f"Accept your AIK staff invitation ({role}): {link}\nThis link expires in 7 days.",
+                  settings.DEFAULT_FROM_EMAIL, [email], fail_silently=False)
+        return Response({"success": True, "id": invite.id}, status=201)
+
+
+class StaffInviteAcceptView(APIView):
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        raw = str(request.data.get("token", ""))
+        invite = StaffInvite.objects.filter(token_hash=digest(raw), accepted_at__isnull=True,
+                                             expires_at__gt=timezone.now()).first()
+        password = str(request.data.get("password", ""))
+        if not invite or len(password) < 12:
+            return Response({"message": "Invitation is invalid or expired; use a password of at least 12 characters."}, status=400)
+        user = get_user_model().objects.get(email__iexact=invite.email)
+        user.set_password(password)
+        user.is_active = True
+        user.save(update_fields=["password", "is_active"])
+        invite.accepted_at = timezone.now()
+        invite.save(update_fields=["accepted_at", "updated_at"])
+        return Response({"success": True})
+
+
+class StaffSecurityView(APIView):
+    permission_classes = [permissions.IsAdminUser]
+
+    def get(self, request):
+        security, _ = StaffSecurity.objects.get_or_create(user=request.user)
+        return Response({"totp_enabled": security.totp_enabled, "email_verified": bool(request.user.email),
+                         "backup_codes_remaining": len(security.backup_code_hashes or [])})
+
+    def post(self, request):
+        security, _ = StaffSecurity.objects.get_or_create(user=request.user)
+        action = request.data.get("action")
+        if action == "setup":
+            if security.totp_enabled:
+                return Response({"message": "Authenticator verification is already enabled."}, status=409)
+            security.totp_secret = new_totp_secret()
+            security.save(update_fields=["totp_secret", "updated_at"])
+            issuer = urllib.parse.quote("AIK Staff")
+            account = urllib.parse.quote(request.user.email or request.user.username)
+            uri = f"otpauth://totp/{issuer}:{account}?secret={security.totp_secret}&issuer={issuer}&digits=6&period=30"
+            return Response({"secret": security.totp_secret, "otpauth_url": uri})
+        if action == "confirm":
+            if not security.totp_secret or not valid_totp(security.totp_secret, str(request.data.get("code", ""))):
+                return Response({"message": "Authenticator code did not match."}, status=400)
+            security.totp_enabled = True
+            backup_plain = ["".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8)) for _ in range(8)]
+            security.backup_code_hashes = [digest(f"backup:{c}") for c in backup_plain]
+            security.save(update_fields=["totp_enabled", "backup_code_hashes", "updated_at"])
+            return Response({"totp_enabled": True,
+                             "backup_codes": ["-".join([c[:4], c[4:]]) for c in backup_plain]})
+        if action == "disable":
+            if not security.totp_enabled or not valid_totp(security.totp_secret, str(request.data.get("code", ""))):
+                return Response({"message": "Authenticator code did not match."}, status=400)
+            security.totp_enabled = False
+            security.totp_secret = ""
+            security.backup_code_hashes = []
+            security.save(update_fields=["totp_enabled", "totp_secret", "backup_code_hashes", "updated_at"])
+            return Response({"totp_enabled": False})
+        return Response({"message": "Unknown security action."}, status=400)
+
+
+class StaffDirectoryView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    def get(self, request):
+        User = get_user_model()
+        return Response({"results": [{"id": u.id, "username": u.username, "email": u.email,
+            "name": u.get_full_name(), "active": u.is_active, "roles": list(u.groups.values_list("name", flat=True))}
+            for u in User.objects.filter(is_staff=True).prefetch_related("groups").order_by("username")]})
+
+    def patch(self, request):
+        try:
+            user = get_user_model().objects.get(pk=request.data.get("id"), is_staff=True)
+        except (get_user_model().DoesNotExist, ValueError, TypeError):
+            return Response({"message": "Staff account not found."}, status=404)
+        if user.pk == request.user.pk:
+            return Response({"message": "You cannot change your own staff access here."}, status=400)
+        roles = request.data.get("roles")
+        if roles is not None:
+            if not isinstance(roles, list) or any(r not in ALL_STAFF_GROUPS for r in roles):
+                return Response({"message": f"Roles must be within: {', '.join(ALL_STAFF_GROUPS)}."}, status=400)
+            user.groups.set([Group.objects.get_or_create(name=r)[0] for r in roles])
+        elif request.data.get("role") is not None:
+            role = request.data.get("role")
+            if role not in ALL_STAFF_GROUPS:
+                return Response({"message": "Unknown role."}, status=400)
+            user.groups.clear()
+            user.groups.add(Group.objects.get_or_create(name=role)[0])
+        if "is_staff" in request.data:
+            user.is_staff = bool(request.data["is_staff"])
+            user.save(update_fields=["is_staff"])
+        if "active" in request.data:
+            user.is_active = bool(request.data["active"])
+            user.save(update_fields=["is_active"])
+        return Response({"success": True})

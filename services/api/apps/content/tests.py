@@ -71,3 +71,30 @@ class HubTests(TestCase):
         feed = c.get("/api/content/feed.xml")
         self.assertEqual(feed.status_code, 200)
         self.assertIn(b"Digest story", feed.content)
+
+
+class ArticleUploadTests(TestCase):
+    def test_draft_with_cover_then_publish(self):
+        from django.contrib.auth import get_user_model
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        staff = get_user_model().objects.create_superuser("editor", "e@x.co.ke", "secret123")
+        c = APIClient(); c.force_authenticate(user=staff)
+        import io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (8, 8), "orange").save(buf, format="PNG")
+        cover = SimpleUploadedFile("cover.png", buf.getvalue(), content_type="image/png")
+        r = c.post("/api/content/articles/",
+                   {"title": "Draft story", "slug": "draft-story", "category": "blog",
+                    "body": "Draft body", "is_published": False, "cover_image": cover},
+                   format="multipart")
+        self.assertEqual(r.status_code, 201, r.content)
+        # anonymous cannot see the draft
+        anon_slugs = [a["slug"] for a in self.client.get("/api/content/articles/").json()["results"]]
+        self.assertNotIn("draft-story", anon_slugs)
+        # publish via PATCH multipart-less JSON works and stamps published_at
+        r = c.patch(f"/api/content/articles/{r.json()['id']}/", {"is_published": True}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIsNotNone(r.json()["published_at"])
+        slugs = [a["slug"] for a in self.client.get("/api/content/articles/").json()["results"]]
+        self.assertIn("draft-story", slugs)

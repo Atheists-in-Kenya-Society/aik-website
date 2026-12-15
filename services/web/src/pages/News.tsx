@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
 import { track } from "../tracking/tracker";
+import ArticleBody from "../components/ArticleBody";
 import type { Article } from "../api/types";
 
 const TOPICS = ["statements", "events", "legal", "blog", "petitions", "media", "fundraising"] as const;
@@ -79,7 +80,7 @@ export default function News() {
             </p>
             <h2>{a.title}</h2>
             {expanded === a.id ? (
-              <p className="article-body">{a.body}</p>
+              <ArticleBody article={a} />
             ) : (
               <p>{a.body.slice(0, 220)}{a.body.length > 220 ? "…" : ""}</p>
             )}

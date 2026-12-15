@@ -17,6 +17,25 @@ class Article(TimeStampedModel):
     author = models.CharField(max_length=120, blank=True)
     is_published = models.BooleanField(default=False, db_index=True)
     published_at = models.DateTimeField(null=True, blank=True)
+    cover_image = models.ImageField(upload_to="articles/covers/", blank=True,
+                                    help_text="Optional cover/banner image (shown in listings)")
+    attachment = models.FileField(upload_to="articles/attachments/", blank=True,
+                                  help_text="Optional downloadable file (PDF, document…)")
+    # --- Editorial structure & design (Substack/Medium-style controls) ---
+    author_bio = models.TextField(blank=True)
+    appendix = models.TextField(blank=True)
+    references = models.TextField(blank=True, help_text="One reference per line")
+    footnotes = models.TextField(blank=True, help_text="One footnote per line")
+    theme_color = models.CharField(max_length=20, default="navy",
+                                   choices=[("navy", "AIK Navy"), ("orange", "AIK Orange"), ("sepia", "Sepia"), ("slate", "Slate")])
+    heading_font = models.CharField(max_length=12, default="sans", choices=[("sans", "Sans-serif"), ("serif", "Serif")])
+    body_font = models.CharField(max_length=12, default="sans",
+                                 choices=[("sans", "Sans-serif"), ("serif", "Serif"), ("mono", "Monospace")])
+    font_scale = models.CharField(max_length=4, default="m", choices=[("s", "Small"), ("m", "Medium"), ("l", "Large")])
+    divider_style = models.CharField(max_length=12, default="line",
+                                     choices=[("line", "Rule line"), ("orange", "Orange accent"), ("dots", "Dots"), ("none", "No divider")])
+    numbered_sections = models.BooleanField(default=False)
+    indent_paragraphs = models.BooleanField(default=False)
 
     def __str__(self):  # pragma: no cover - trivial
         return self.title
@@ -65,6 +84,16 @@ class Enquiry(TimeStampedModel):
     message = models.TextField(blank=True)
     extra = models.JSONField(default=dict, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.NEW, db_index=True)
+
+
+class InboundEmail(TimeStampedModel):
+    message_id = models.CharField(max_length=255, unique=True)
+    sender = models.EmailField()
+    sender_name = models.CharField(max_length=190, blank=True)
+    subject = models.CharField(max_length=255, blank=True)
+    body = models.TextField(blank=True)
+    received_at = models.DateTimeField(db_index=True)
+    status = models.CharField(max_length=10, choices=Enquiry.Status.choices, default=Enquiry.Status.NEW, db_index=True)
 
 
 class Resource(TimeStampedModel):

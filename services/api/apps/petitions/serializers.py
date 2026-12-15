@@ -1,10 +1,18 @@
 from rest_framework import serializers
 
 from apps.core.phones import normalize_ke_phone
-from .models import Petition, Signature
+from .models import Petition, PetitionAttachment, Signature
+
+
+class PetitionAttachmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PetitionAttachment
+        fields = ["id", "petition", "title", "kind", "description", "file", "external_url", "sort_order", "created_at"]
+        read_only_fields = ["id", "petition", "created_at"]
 
 
 class PetitionSerializer(serializers.ModelSerializer):
+    attachments = PetitionAttachmentSerializer(many=True, read_only=True)
     signature_count = serializers.SerializerMethodField()
     progress_pct = serializers.SerializerMethodField()
 
@@ -12,7 +20,7 @@ class PetitionSerializer(serializers.ModelSerializer):
         model = Petition
         fields = ["id", "title", "slug", "summary", "the_ask", "target_authority", "body",
                   "goal_count", "status", "endorsed_by_aik", "image_url", "starts_at", "ends_at",
-                  "signature_count", "progress_pct", "created_at"]
+                  "signature_count", "progress_pct", "attachments", "created_at"]
 
     def get_signature_count(self, obj):
         return obj.signatures.filter(status="verified").count()

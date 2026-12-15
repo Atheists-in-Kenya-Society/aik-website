@@ -134,6 +134,28 @@ function PetitionDetail({ petition, onSigned }: { petition: Petition; onSigned: 
       <p><strong>The ask:</strong> {petition.the_ask}</p>
       <p><strong>To:</strong> {petition.target_authority}</p>
 
+      {petition.attachments && petition.attachments.length > 0 && (
+        <div>
+          <h3>Supporting files &amp; media</h3>
+          <div className="card-grid">
+            {petition.attachments.map((a) => (
+              <article key={a.id}>
+                {a.kind === "image" && a.file && (
+                  <img src={a.file} alt={a.title} style={{ maxWidth: "100%", borderRadius: 8 }} />
+                )}
+                <p className="muted">{a.kind}</p>
+                <h4>{a.title}</h4>
+                {a.description && <p>{a.description}</p>}
+                <p>
+                  {a.file && <a href={a.file} target="_blank" rel="noreferrer">Open file →</a>}{" "}
+                  {a.external_url && <a href={a.external_url} target="_blank" rel="noreferrer">Open link →</a>}
+                </p>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+
       {done && (
         <div className="status" role="status">
           <p>Asante! You are signature #{done.count.toLocaleString()}.</p>

@@ -46,7 +46,7 @@ export default function Media() {
       <p>
         Books, podcasts, playlists, masterclasses, courses, conference recordings, programmes and
         articles — created by AIK or endorsed by us. Members-only items need a{" "}
-        <a href="#portal">member sign-in</a>.
+        <a href="/portal">member sign-in</a>.
       </p>
       {error && <p className="error">{error}</p>}
 
@@ -105,7 +105,7 @@ export default function Media() {
             <p>{i.description}</p>
             <button className="btn primary" onClick={() => void play(i)}>Watch / listen / read</button>
             {i.origin === "created" && (
-              <p className="muted">Enjoying AIK media? <a href="#donate">Support our media team →</a></p>
+              <p className="muted">Enjoying AIK media? <a href="/donate">Support our media team →</a></p>
             )}
           </article>
         ))}

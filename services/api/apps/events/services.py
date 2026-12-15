@@ -3,7 +3,8 @@ identity (dedupe), tickets and communications for every RSVP."""
 import hashlib
 import re
 import secrets
-from datetime import timedelta
+import uuid
+from datetime import datetime, timedelta
 
 from django.utils import timezone
 
@@ -62,6 +63,8 @@ def sync_rsvp(event: Event, sheet_row: dict) -> tuple[Attendee, bool]:
     attendee = Attendee.objects.create(
         event=event, dedupe_key=key, name=data["name"], email=data["email"] or "",
         phone=data["phone"] or "", guests=data["guests"], ticket_code=make_ticket_code(),
+        tracking_id=getattr(event, "current_tracking_id", "") or "",
+        occurrence_at=getattr(event, "next_occurrence_at", None) or event.starts_at,
         status=Attendee.Status.WAITLISTED if waitlisted else Attendee.Status.CONFIRMED)
     if waitlisted:
         msg = f"AIK: {event.title} is full — you're on the waitlist (code {attendee.ticket_code}). We'll confirm if a spot opens."
@@ -158,42 +161,91 @@ def _nth_weekday(year: int, month: int, weekday: int, n: int):
     return first + timedelta(days=offset + 7 * (n - 1))
 
 
-def generate_recurring_events(now=None, months_ahead: int = 2) -> int:
-    """Idempotently create upcoming Godless Corner (2nd Sunday 16:00) and
-    Atheist Wednesday (weekly Wed 22:00) instances. Run monthly via cron."""
+
+def _new_tracking_id() -> str:
+    return "TRK-" + secrets.token_hex(4).upper()
+
+
+def _advance(starts: datetime, recurrence: str):
+    delta = timedelta(days=7) if recurrence == "weekly" else timedelta(days=14)
+    return starts + delta
+
+
+def ensure_recurring_templates(now=None) -> dict:
+    """The society has exactly two standing recurring meetings. They are
+    single Event rows updated in place: `next_occurrence_at` rolls forward
+    automatically and `current_tracking_id` is renewed per edition so
+    analytics can tell editions apart while RSVPs stay on one event."""
     from zoneinfo import ZoneInfo
-    tz = ZoneInfo("Africa/Nairobi")
-    now_local = (now or timezone.now()).astimezone(tz)
-    created = 0
-    # Godless Corner: next `months_ahead` second-Sundays (including this month's if future)
-    year, month = now_local.year, now_local.month
-    for _ in range(months_ahead):
-        d = _nth_weekday(year, month, 6, 2)  # Monday=0 ... Sunday=6
-        import datetime as _dt
-        starts = timezone.make_aware(_dt.datetime(d.year, d.month, d.day, 16, 0), tz)
-        _, was_created = Event.objects.get_or_create(
-            slug=f"godless-corner-{d:%Y-%m}",
-            defaults={"title": "The Godless Corner", "starts_at": starts,
-                      "venue": "Swiss-Belinn Hotel, Kileleshwa, Nairobi",
-                      "description": "Monthly meetup. Entry is free — please carry ~KES 1,000 for your own drinks/refreshments."})
-        created += int(was_created)
-        month += 1
-        if month > 12:
-            month, year = 1, year + 1
-    # Atheist Wednesday: next 8 Wednesdays 22:00 EAT
     import datetime as _dt
-    day = now_local.date()
-    added = 0
-    while added < 8:
-        if day.weekday() == 2:  # Wednesday
-            starts = timezone.make_aware(_dt.datetime(day.year, day.month, day.day, 22, 0), tz)
-            if starts > now_local:
-                _, was_created = Event.objects.get_or_create(
-                    slug=f"atheist-wednesday-{day:%Y-%m-%d}",
-                    defaults={"title": "Atheist Wednesday", "starts_at": starts,
-                              "venue": "Zoom (link sent after RSVP)",
-                              "description": "Weekly online meetup with guest speakers and community updates."})
-                created += int(was_created)
-                added += 1
-        day += timedelta(days=1)
-    return created
+    tz = ZoneInfo("Africa/Nairobi")
+    now_aware = (now or timezone.now()).astimezone(tz) if hasattr((now or timezone.now()), "astimezone") else timezone.now()
+    if timezone.is_naive(now_aware):
+        now_aware = timezone.make_aware(now_aware, tz)
+
+    def next_weekday(weekday: int, hour: int):
+        day = now_aware.date()
+        while True:
+            candidate = timezone.make_aware(_dt.datetime(day.year, day.month, day.day, hour, 0), tz)
+            if day.weekday() == weekday and candidate > now_aware:
+                return candidate
+            day += timedelta(days=1)
+
+    specs = [
+        {"slug": "atheist-wednesday", "title": "Atheist Wednesday",
+         "recurrence": Event.Recurrence.WEEKLY, "venue": "Zoom (link sent after RSVP)",
+         "description": "Weekly online meetup with guest speakers, community updates and ideas on strengthening AIK's impact.",
+         "first": next_weekday(2, 22)},   # Wednesday 22:00 EAT
+        {"slug": "godless-corner", "title": "The Godless Corner",
+         "recurrence": Event.Recurrence.FORTNIGHTLY, "venue": "Swiss-Belinn Hotel, Kileleshwa, Nairobi",
+         "description": "Fortnightly in-person meetup for atheists, agnostics, humanists and the curious. Entry is free — please carry ~KES 1,000 for your own drinks/refreshments.",
+         "first": next_weekday(6, 16)},   # Sunday 16:00 EAT
+    ]
+    created = updated = 0
+    for spec in specs:
+        first = spec.pop("first")
+        event, was_created = Event.objects.get_or_create(
+            slug=spec["slug"],
+            defaults={**spec, "is_template": True, "starts_at": first,
+                      "next_occurrence_at": first, "current_tracking_id": _new_tracking_id()})
+        if was_created:
+            created += 1
+            continue
+        changed = False
+        nxt = event.next_occurrence_at or event.starts_at
+        if timezone.is_naive(nxt):
+            nxt = timezone.make_aware(nxt, tz)
+        nxt = nxt.astimezone(tz)
+        # Normalise legacy rows to the meeting's weekday/time (Wed 22:00 / Sun 16:00 EAT)
+        if nxt.weekday() != first.weekday() or (nxt.hour, nxt.minute) != (first.hour, first.minute):
+            nxt = first
+            event.current_tracking_id = _new_tracking_id()
+            changed = True
+        while nxt <= now_aware:
+            nxt = _advance(nxt, event.recurrence or spec["recurrence"])
+            event.current_tracking_id = _new_tracking_id()  # renewed per edition
+            event.analytics_tracking_id = uuid.uuid4()
+            changed = True
+        if not event.current_tracking_id:
+            event.current_tracking_id = _new_tracking_id()
+            changed = True
+        if event.recurrence != spec["recurrence"]:
+            event.recurrence = spec["recurrence"]
+            changed = True
+        if event.next_occurrence_at != nxt or event.starts_at != nxt or not event.is_template:
+            event.next_occurrence_at = nxt
+            event.starts_at = nxt
+            event.is_template = True
+            changed = True
+        if changed:
+            event.save(update_fields=["next_occurrence_at", "starts_at", "current_tracking_id",
+                                      "analytics_tracking_id", "is_template", "recurrence", "updated_at"])
+            updated += 1
+    return {"created": created, "updated": updated}
+
+
+def generate_recurring_events(now=None) -> int:
+    """Backward-compatible entry point (management command): maintain the
+    two recurring templates and return how many were created/updated."""
+    result = ensure_recurring_templates(now=now)
+    return result["created"] + result["updated"]

@@ -23,6 +23,10 @@ export interface ApiEvent {
   capacity: number;
   attendees_count: number;
   confirmed_count?: number;
+  recurrence?: string;
+  is_template?: boolean;
+  next_occurrence_at?: string | null;
+  current_tracking_id?: string;
   waitlisted_count?: number;
   spots_left?: number | null;
 }
@@ -34,7 +38,21 @@ export interface Article {
   body: string;
   category: string;
   author: string;
+  is_published: boolean;
   published_at: string | null;
+  cover_image?: string | null;
+  attachment?: string | null;
+  author_bio?: string;
+  appendix?: string;
+  references?: string;
+  footnotes?: string;
+  theme_color?: string;
+  heading_font?: string;
+  body_font?: string;
+  font_scale?: string;
+  divider_style?: string;
+  numbered_sections?: boolean;
+  indent_paragraphs?: boolean;
 }
 
 export interface AdminPayment {
@@ -162,6 +180,15 @@ export interface SponsorshipCase {
   progress_pct: number | null;
 }
 
+export interface PetitionAttachment {
+  id: number;
+  title: string;
+  kind: string;
+  description: string;
+  file: string | null;
+  external_url: string;
+}
+
 export interface Petition {
   id: number;
   title: string;
@@ -176,6 +203,7 @@ export interface Petition {
   image_url: string;
   signature_count: number;
   progress_pct: number | null;
+  attachments?: PetitionAttachment[];
 }
 
 export interface MediaItem {

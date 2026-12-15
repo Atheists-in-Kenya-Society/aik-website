@@ -16,6 +16,9 @@ Interactive API documentation: **`/api/docs/`** (Swagger UI) and
 Brand: the UI palette and header/footer/favicon use the society logo's
 colours — orange `#F7941E` + deep navy `#1A114B`
 (`services/web/public/aik-logo.png`, CSS variables in `styles.css`).
+The staff portal (`/staff`) is a standalone shell: public site navigation
+is hidden there and the sidebar's **Preview website** switcher returns to
+the public site. Public team introductions live at `/team`.
 
 ---
 
@@ -107,7 +110,7 @@ contact/volunteer/media enquiries, and the FoRB/legal resource hub.
 
 | Endpoint | Who | Description |
 |---|---|---|
-| `GET/POST /api/content/articles/` | public read (published) / staff write | Publishing (or editing draft→published) notifies matching subscribers |
+| `GET/POST/PATCH /api/content/articles/` | public read (published) / staff write | Staff editor (toolbar + live preview in `/staff` → Articles & Blog) with cover-image and attachment uploads; save-draft vs publish; publishing (incl. edit→publish) notifies matching subscribers and stamps `published_at` |
 | `POST /api/content/newsletter/subscribe/` + `GET …/confirm/?token=` | public | Double opt-in by topic; SMS only if explicitly opted in |
 | `POST /api/content/contact/` | public | Contact / volunteer / media enquiries into the staff queue |
 | `GET /api/content/resources/` · `legal-cases/` | public read / staff write | FoRB library, press archive, judgements (2016 registration case, 2019 High Court ruling, 2022 Ndichu petition…) |
@@ -168,6 +171,7 @@ everywhere in staff UI/API), with a one-time withdraw token for the signer.
 | `POST …/petitions/<slug>/sign/` | public | Confirms signature after OTP; deduped by hashed ID |
 | `POST …/petitions/<slug>/withdraw/` | signer | Withdraw with the one-time token |
 | staff CRUD + `GET /api/petitions/signatures/` + `…/export/` | Petitions Officer/Super | Manage, publish (notifies subscribers/members), masked exports (full export = superuser + reason, audited) |
+| `GET/POST/DELETE …/petitions/<slug>/attachments/` | public read / Petitions Officer | Supporting material per petition: uploaded documents/audio/video/images or external blog/video links, shown on the public petition page |
 
 ## media — library of books, podcasts, programmes…
 
@@ -187,3 +191,56 @@ raised/spent/progress, verified expense totals + awaiting-verification
 count, new pledges by kind, visitor stats, live petitions with signature
 counts, and media plays — the single staff overview across every
 user-facing service. `monthly_report` includes all of it.
+
+
+## staff security & accounts (core)
+
+| Endpoint | Who | Description |
+|---|---|---|
+| `POST /api/auth/staff/` | staff candidates | Step 1: password — or Google credential (GIS ID token). Always returns an OTP/TOTP **challenge**, never a token directly |
+| `POST /api/auth/staff/verify/` | staff candidates | Step 2: email code, authenticator TOTP, or single-use backup code → DRF token |
+| `GET/POST /api/auth/staff/security/` | staff | `setup`/`confirm`/`disable` authenticator TOTP (confirm returns one-time backup codes); status incl. codes remaining |
+| `GET/POST /api/auth/staff/invites/` · `POST …/invites/accept/` | Super Admin / invitee | Email invitations with named roles (7-day links to `/staff?invite=…`); acceptance sets a 12+ char password |
+| `GET/PATCH /api/auth/staff/directory/` | Super Admin | Staff directory: assign roles (single or multiple), pause/restore access |
+
+Google sign-in verifies the ID token server-side against
+`GOOGLE_OAUTH_CLIENT_ID` (frontend: `VITE_GOOGLE_CLIENT_ID`) and only for
+existing staff emails; a second factor is still required afterwards.
+
+## analytics charts
+
+`GET /api/analytics/timeseries/?days=` returns zero-filled daily series
+(paid KES, initiated payments, new members, page views, petition
+signatures, verified spend) feeding the staff portal's line/bar/donut
+charts alongside the dashboard funnels.
+
+## events — two standing meetings
+
+Atheist Wednesday (weekly, Wed 22:00 EAT) and The Godless Corner
+(fortnightly, Sun 16:00 EAT) are **single template rows** updated in
+place: `next_occurrence_at` rolls forward automatically (hourly refresh
+via `generate_recurring_events` / `POST /api/events/refresh-recurring/`)
+and both `current_tracking_id` and `analytics_tracking_id` are renewed
+per edition; RSVPs stamp the edition they booked. Legacy per-instance
+events are archived (`is_archived`) and hidden from public lists.
+
+## article editor & design system
+
+Staff → Articles & Blog is a Substack/Medium-style editor: formatting
+toolbar (bold/italic/headings/lists/**quotes**/numbered sections/
+dividers), live preview, cover-image + attachment uploads, explicit
+**Save draft vs Publish**, and editing of any previously published
+article. Per-article design controls — theme colour (navy/orange/sepia/
+slate), heading & body fonts, font scale, section divider style,
+auto-numbered `##` sections, paragraph indentation — plus structured
+**author bio, appendix, references and footnotes** sections, all rendered
+by the public article view (`ArticleBody`).
+
+## inbox (website vs email)
+
+Staff → Inbox separates **Website queries** (contact/volunteer forms,
+`Enquiry`) from **Email** (`InboundEmail`, tab-filtered): inbound mail
+arrives via the signed webhook (`POST /api/content/email-ingest/`,
+`X-AIK-Inbound-Secret`) or the IMAP poller
+(`fetch_email_queries`, deduped by Message-ID), and can be marked handled
+from the portal.

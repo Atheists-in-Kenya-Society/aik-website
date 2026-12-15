@@ -1,6 +1,7 @@
 """Petitions service API: public catalogue + strong-verification signing,
 staff management, masked signature lists and restricted exports."""
 from rest_framework import permissions, status, viewsets
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
@@ -9,8 +10,9 @@ from rest_framework.views import APIView
 from apps.core.models import audit
 from apps.core.permissions import staff_role
 from . import services
-from .models import Petition, Signature
-from .serializers import OtpRequestSerializer, PetitionSerializer, SignSerializer, SignatureSerializer
+from .models import Petition, PetitionAttachment, Signature
+from .serializers import (OtpRequestSerializer, PetitionAttachmentSerializer,
+                          PetitionSerializer, SignSerializer, SignatureSerializer)
 
 PetitionOfficerWrite = staff_role("Petitions Officer", "AIK Super Admin")
 
@@ -34,6 +36,26 @@ class PetitionViewSet(viewsets.ModelViewSet):
         if self.request.user and self.request.user.is_authenticated:
             return qs
         return qs.exclude(status=Petition.Status.DRAFT)
+
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    @action(detail=True, methods=["get", "post", "delete"], url_path=r"attachments(?:/(?P<attachment_id>[0-9]+))?")
+    def attachments(self, request, slug=None, attachment_id=None):
+        """List petition supporting files/links; staff (Petitions Officer) can
+        add (upload or URL) and remove them."""
+        petition = self.get_object()
+        if request.method == "GET":
+            data = PetitionAttachmentSerializer(petition.attachments.all(), many=True, context={"request": request}).data
+            return Response(data)
+        if not services_user_is_officer(request.user):
+            return Response({"success": False, "message": "Petitions Officers only."}, status=403)
+        if request.method == "DELETE":
+            deleted, _ = petition.attachments.filter(id=attachment_id).delete()
+            return Response({"success": bool(deleted)})
+        serializer = PetitionAttachmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(petition=petition)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     def perform_update(self, serializer):
         was_live = serializer.instance.status == Petition.Status.LIVE
@@ -138,3 +160,8 @@ class SignatureListView(viewsets.ReadOnlyModelViewSet):
         resp = HttpResponse(out.getvalue(), content_type="text/csv")
         resp["Content-Disposition"] = 'attachment; filename="aik-signatures.csv"'
         return resp
+
+
+def services_user_is_officer(user) -> bool:
+    from apps.core.permissions import user_has_role
+    return user_has_role(user, "Petitions Officer", "AIK Super Admin")

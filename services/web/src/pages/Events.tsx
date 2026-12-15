@@ -31,6 +31,13 @@ export default function Events() {
               <strong>{new Date(ev.starts_at).toLocaleString()}</strong>
               {ev.venue ? ` · ${ev.venue}` : ""}
             </p>
+            {ev.recurrence && ev.recurrence !== "none" && (
+              <p className="muted">
+                {ev.recurrence === "weekly" ? "Weekly meeting" : "Fortnightly meeting"} · next edition{" "}
+                {new Date(ev.next_occurrence_at ?? ev.starts_at).toLocaleString()}
+                {ev.current_tracking_id ? ` · edition ${ev.current_tracking_id}` : ""}
+              </p>
+            )}
             <p>{ev.description}</p>
             <p className="muted">
               {ev.confirmed_count ?? ev.attendees_count} confirmed

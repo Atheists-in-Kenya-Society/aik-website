@@ -37,4 +37,6 @@ class ProviderStatusView(APIView):
             "sms_provider": settings.SMS_PROVIDER or "none configured (SMS recorded as logged)",
             "sms_sender_id": settings.SMS_SENDER_ID,
             "sms_available": "sms" in providers.PROVIDERS,
+            "google_oauth_configured": bool(getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "")),
+            "inbound_email_configured": bool(getattr(settings, "INBOUND_EMAIL_WEBHOOK_SECRET", "")),
         })

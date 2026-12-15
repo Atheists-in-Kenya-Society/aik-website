@@ -1,14 +1,17 @@
 from rest_framework import serializers
 
 from apps.core.phones import normalize_ke_phone
-from .models import Article, Enquiry, Subscriber
+from .models import Article, Enquiry, InboundEmail, Subscriber
 
 
 class ArticleSerializer(serializers.ModelSerializer):
     class Meta:
         model = Article
         fields = ["id", "title", "slug", "body", "category", "author",
-                  "is_published", "published_at", "created_at"]
+                  "is_published", "published_at", "cover_image", "attachment",
+                  "author_bio", "appendix", "references", "footnotes",
+                  "theme_color", "heading_font", "body_font", "font_scale",
+                  "divider_style", "numbered_sections", "indent_paragraphs", "created_at"]
 
 
 class SubscriberSerializer(serializers.ModelSerializer):
@@ -38,6 +41,13 @@ class EnquirySerializer(serializers.ModelSerializer):
         if not phone:
             raise serializers.ValidationError("Enter a valid Kenyan phone number.")
         return phone
+
+
+class InboundEmailSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InboundEmail
+        fields = ["id", "message_id", "sender", "sender_name", "subject", "body", "received_at", "status"]
+        read_only_fields = ["id", "message_id", "sender", "sender_name", "subject", "body", "received_at"]
 
 
 from .models import LegalCase, Resource

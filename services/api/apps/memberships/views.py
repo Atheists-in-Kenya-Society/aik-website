@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 
 from apps.payments.daraja import DarajaError
 from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 
 from apps.core.models import audit
@@ -191,12 +192,31 @@ class MemberStatusUpdateView(APIView):
             member = Member.objects.get(id=pk)
         except Member.DoesNotExist:
             return Response({"success": False, "message": "Member not found."}, status=404)
-        new_status = str(request.data.get("status", ""))
-        if new_status not in (Member.Status.ACTIVE.value, Member.Status.SUSPENDED.value,
-                              Member.Status.EXPIRED.value):
-            return Response({"success": False, "message": "Invalid status."}, status=422)
-        member.status = new_status
-        member.save(update_fields=["status", "updated_at"])
+        updates = {}
+        if "status" in request.data:
+            new_status = str(request.data.get("status", ""))
+            if new_status not in (Member.Status.ACTIVE.value, Member.Status.SUSPENDED.value,
+                                  Member.Status.EXPIRED.value):
+                return Response({"success": False, "message": "Invalid status."}, status=422)
+            member.status = new_status
+            updates["status"] = new_status
+        if "membership_type" in request.data:
+            mtype = str(request.data.get("membership_type", ""))
+            if mtype not in (Member.Type.INDIVIDUAL.value, Member.Type.STUDENT.value):
+                return Response({"success": False, "message": "Invalid membership type."}, status=422)
+            member.membership_type = mtype
+            updates["membership_type"] = mtype
+        if "expiry_date" in request.data:
+            import datetime as _dt
+            try:
+                member.expiry_date = _dt.date.fromisoformat(str(request.data["expiry_date"]))
+            except ValueError:
+                return Response({"success": False, "message": "expiry_date must be YYYY-MM-DD."}, status=422)
+            updates["expiry_date"] = member.expiry_date
+        if not updates:
+            return Response({"success": False, "message": "Nothing to update."}, status=422)
+        updates["updated_at"] = timezone.now()
+        member.save(update_fields=list(updates.keys()))
         audit(request.user, f"member_status_{new_status}", member.member_ref or str(pk))
         return Response({"success": True, "member": MemberSerializer(member).data})
 

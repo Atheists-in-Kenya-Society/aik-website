@@ -1,20 +1,40 @@
 import { useEffect, useState } from "react";
 
 import Admin from "./pages/Admin";
-import Media from "./pages/Media";
-import Petitions from "./pages/Petitions";
 import Contact from "./pages/Contact";
 import Donate from "./pages/Donate";
 import Events from "./pages/Events";
 import Home from "./pages/Home";
 import Join from "./pages/Join";
+import Media from "./pages/Media";
 import News from "./pages/News";
-import { getConsent, setConsent, trackPageView } from "./tracking/tracker";
+import Petitions from "./pages/Petitions";
 import Portal from "./pages/Portal";
 import Resources from "./pages/Resources";
 import Shop from "./pages/Shop";
+import Team from "./pages/Team";
+import { getConsent, setConsent, trackPageView } from "./tracking/tracker";
 
-export type Page = "home" | "join" | "donate" | "events" | "news" | "contact" | "admin" | "portal" | "shop" | "resources" | "petitions" | "media";
+export type Page =
+  | "home" | "join" | "donate" | "events" | "petitions" | "media"
+  | "resources" | "team" | "news" | "shop" | "contact" | "portal" | "admin";
+
+/** Real URL paths (served by nginx SPA fallback). Staff portal = /staff. */
+const PATHS: Record<Page, string> = {
+  home: "/",
+  join: "/join",
+  donate: "/donate",
+  events: "/events",
+  petitions: "/petitions",
+  media: "/media",
+  resources: "/resources",
+  team: "/team",
+  news: "/news",
+  shop: "/shop",
+  contact: "/contact",
+  portal: "/portal",
+  admin: "/staff",
+};
 
 const NAV: { id: Page; label: string }[] = [
   { id: "home", label: "Home" },
@@ -22,26 +42,29 @@ const NAV: { id: Page; label: string }[] = [
   { id: "events", label: "Events" },
   { id: "petitions", label: "Petitions" },
   { id: "media", label: "Media Library" },
-  { id: "news", label: "News & Blog" },
   { id: "resources", label: "Resources" },
+  { id: "team", label: "Team" },
+  { id: "news", label: "News & Blog" },
   { id: "shop", label: "Shop" },
-  { id: "portal", label: "My AIK" },
   { id: "contact", label: "Contact" },
-  { id: "admin", label: "Staff" },
+  { id: "portal", label: "My AIK" },
 ];
 
-function pageFromHash(): Page {
-  const h = window.location.hash.replace("#", "") as Page;
-  return NAV.some((n) => n.id === h) || h === "donate" ? h : "home";
+function pageFromPath(pathname: string): Page {
+  const clean = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
+  const found = (Object.entries(PATHS) as [Page, string][]).find(
+    ([, path]) => path !== "/" && clean === path,
+  );
+  return found ? found[0] : "home";
 }
 
 export default function App() {
-  const [page, setPage] = useState<Page>(pageFromHash);
+  const [page, setPage] = useState<Page>(() => pageFromPath(window.location.pathname));
 
   useEffect(() => {
-    const onHash = () => setPage(pageFromHash());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    const onPop = () => setPage(pageFromPath(window.location.pathname));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
 
   useEffect(() => {
@@ -49,13 +72,17 @@ export default function App() {
   }, [page]);
 
   const go = (p: Page) => {
-    window.location.hash = p;
+    const path = PATHS[p];
+    if (window.location.pathname !== path) {
+      window.history.pushState({}, "", path);
+    }
     setPage(p);
+    window.scrollTo({ top: 0 });
   };
 
   return (
     <>
-      <header className="site-header">
+      {page !== "admin" && <header className="site-header">
         <button className="brand" onClick={() => go("home")}>
           <img src="/aik-logo.png" alt="AIK logo" />
           Atheists In Kenya Society
@@ -70,32 +97,38 @@ export default function App() {
             Donate
           </button>
         </nav>
-      </header>
+      </header>}
 
       {page === "home" && <Home go={go} />}
       {page === "join" && <Join />}
       {page === "donate" && <Donate />}
       {page === "events" && <Events />}
-      {page === "news" && <News />}
+      {page === "petitions" && <Petitions />}
+      {page === "media" && <Media />}
       {page === "resources" && <Resources />}
+      {page === "team" && <Team />}
+      {page === "news" && <News />}
       {page === "shop" && <Shop />}
-      {page === "portal" && <Portal />}
       {page === "contact" && <Contact />}
-      {page === "admin" && <Admin />}
+      {page === "portal" && <Portal />}
+      {page === "admin" && <Admin onPreview={() => go("home")} />}
 
-      <ConsentBanner />
-      <footer className="site-footer">
+      {page !== "admin" && <ConsentBanner />}
+      {page !== "admin" && <footer className="site-footer">
         <img src="/aik-logo.png" alt="AIK logo" className="footer-logo" />
         <p>
           Atheists In Kenya Society · Summit House, Moi Avenue, Nairobi · +254 799 919 666 ·
           hello@atheistsinkenya.org
         </p>
         <p className="muted">Dedicated to equality for atheists and other non-religious individuals.</p>
-      </footer>
+        <p>
+          <a href="/team">Meet the team</a> · <a href="/staff">Staff sign-in</a> ·{" "}
+          <a href="/api/docs/">API docs</a>
+        </p>
+      </footer>}
     </>
   );
 }
-
 
 function ConsentBanner() {
   const [choice, setChoice] = useState(getConsent());

@@ -85,7 +85,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
-    "DEFAULT_THROTTLE_RATES": {"anon": "100/hour", "public_write": "20/min", "tracking": "600/min"},
+    "DEFAULT_THROTTLE_RATES": {"anon": "100/hour", "public_write": "20/min", "tracking": "600/min", "staff_auth": "10/min"},
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
@@ -126,6 +126,9 @@ DARAJA = {
 }
 
 GOOGLE_SYNC_SECRET = os.environ.get("GOOGLE_SYNC_SECRET", "")
+GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "")
+INBOUND_EMAIL_WEBHOOK_SECRET = os.environ.get("INBOUND_EMAIL_WEBHOOK_SECRET", "")
+STAFF_OTP_TTL_MINUTES = int(os.environ.get("STAFF_OTP_TTL_MINUTES", "10"))
 SMS_PROVIDER = os.environ.get("SMS_PROVIDER", "")  # e.g. "africastalking"
 SMS_SENDER_ID = os.environ.get("SMS_SENDER_ID", "AIK")
 AFRICASTALKING_API_KEY = os.environ.get("AFRICASTALKING_API_KEY", "")
@@ -151,3 +154,10 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = os.environ.get("MEDIA_ROOT", str(BASE_DIR / "media"))
 TRACKING_SALT = os.environ.get("TRACKING_SALT", SECRET_KEY)
 OTP_TTL_MINUTES = int(os.environ.get("OTP_TTL_MINUTES", "10"))
+
+FRONTEND_BASE_URL = os.environ.get("FRONTEND_BASE_URL", "http://localhost:5173")
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_REDIRECT_URI = os.environ.get(
+    "GOOGLE_REDIRECT_URI", "http://localhost:8000/api/auth/google/callback/")
+GOOGLE_STAFF_AUTO_CREATE = os.environ.get("GOOGLE_STAFF_AUTO_CREATE", "0") == "1"

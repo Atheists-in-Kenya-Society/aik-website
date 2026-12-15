@@ -13,10 +13,15 @@ from .serializers import AttendeeSerializer, EventSerializer
 
 
 class EventViewSet(viewsets.ModelViewSet):
-    queryset = Event.objects.order_by("starts_at")
     serializer_class = EventSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     filterset_fields = ["slug"]
+
+    def get_queryset(self):
+        qs = Event.objects.order_by("starts_at")
+        if not (self.request.user and self.request.user.is_staff and self.request.query_params.get("include_archived") == "1"):
+            qs = qs.filter(is_archived=False)
+        return qs
 
     @action(detail=True, methods=["get"])
     def calendar(self, request, pk=None):
@@ -109,3 +114,13 @@ class AttendeeExportView(APIView):
         resp = HttpResponse(out.getvalue(), content_type="text/csv")
         resp["Content-Disposition"] = 'attachment; filename="aik-attendees.csv"'
         return resp
+
+
+class RefreshRecurringView(APIView):
+    """Staff: roll the two recurring meetings forward (also automatic via command)."""
+
+    permission_classes = [permissions.IsAdminUser]
+
+    def post(self, request):
+        result = services.ensure_recurring_templates()
+        return Response({"success": True, **result})

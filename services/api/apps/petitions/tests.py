@@ -64,3 +64,30 @@ class PetitionFlowTests(TestCase):
         # raw ID must appear nowhere in DB rows
         sig = Signature.objects.get()
         self.assertNotIn("87654321", sig.id_hash)
+
+
+class AttachmentTests(TestCase):
+    def test_officer_uploads_attachment_public_sees_it(self):
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.models import Group
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        officer = get_user_model().objects.create_user("officer", "o@x.co.ke", "secret123")
+        g, _ = Group.objects.get_or_create(name="Petitions Officer")
+        officer.groups.add(g)
+        c = APIClient(); c.force_authenticate(user=officer)
+        petition = Petition.objects.create(title="Brief petition", slug="brief-p",
+                                           summary="S", the_ask="A", target_authority="X",
+                                           status=Petition.Status.LIVE)
+        f = SimpleUploadedFile("brief.pdf", b"%PDF-1.4 fake", content_type="application/pdf")
+        r = c.post("/api/petitions/petitions/brief-p/attachments/",
+                   {"title": "Legal brief", "kind": "document", "file": f}, format="multipart")
+        self.assertEqual(r.status_code, 201, r.content)
+        listed = self.client.get("/api/petitions/petitions/brief-p/attachments/")
+        self.assertEqual(listed.status_code, 200, listed.content)
+        self.assertEqual(listed.json()[0]["title"], "Legal brief")
+        detail = self.client.get("/api/petitions/petitions/brief-p/")
+        self.assertEqual(detail.json()["attachments"][0]["kind"], "document")
+        anon = APIClient().post("/api/petitions/petitions/brief-p/attachments/",
+                                {"title": "Nope", "kind": "link", "external_url": "https://x.example"},
+                                format="json")
+        self.assertIn(anon.status_code, (401, 403))

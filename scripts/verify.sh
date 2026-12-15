@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 echo "== build =="
 docker compose build api web
 
-echo "== backend tests (53 expected, sqlite in-container) =="
+echo "== backend tests (59 expected, sqlite in-container) =="
 docker compose run --rm -e DB_ENGINE=sqlite --no-deps api python manage.py test
 
 echo "== boot stack =="
@@ -33,4 +33,6 @@ check "funds list"        "http://localhost:5173/api/payments/funds/" "count"
 check "petitions list"    "http://localhost:5173/api/petitions/petitions/" "count"
 check "media items"       "http://localhost:5173/api/media/items/"     "count"
 check "web title"         "http://localhost:5173/"                   "Atheists In Kenya Society"
+check "staff portal path" "http://localhost:5173/staff"              "Atheists In Kenya Society"
+check "team path"         "http://localhost:5173/team"               "Atheists In Kenya Society"
 echo "== ALL CHECKS PASSED =="

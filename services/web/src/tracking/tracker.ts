@@ -59,7 +59,7 @@ export function track(eventType: string, metadata: Record<string, unknown> = {})
     visitor_id: visitorId(),
     session_id: sessionId(),
     event_type: eventType,
-    path: window.location.hash || window.location.pathname,
+    path: window.location.pathname,
     referrer: document.referrer || "",
     utm_source: utm("utm_source"),
     utm_medium: utm("utm_medium"),

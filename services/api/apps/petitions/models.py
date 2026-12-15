@@ -73,3 +73,30 @@ class OtpChallenge(TimeStampedModel):
     expires_at = models.DateTimeField()
     attempts = models.PositiveIntegerField(default=0)
     consumed_at = models.DateTimeField(null=True, blank=True)
+
+
+class PetitionAttachment(TimeStampedModel):
+    """Supporting material for a petition: briefs (documents), audio/video
+    evidence, images, linked blogs/articles — uploaded files or external links."""
+
+    class Kind(models.TextChoices):
+        DOCUMENT = "document"
+        AUDIO = "audio"
+        VIDEO = "video"
+        IMAGE = "image"
+        BLOG = "blog"
+        LINK = "link"
+
+    petition = models.ForeignKey(Petition, on_delete=models.CASCADE, related_name="attachments")
+    title = models.CharField(max_length=220)
+    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.DOCUMENT, db_index=True)
+    description = models.TextField(blank=True)
+    file = models.FileField(upload_to="petitions/", blank=True)
+    external_url = models.URLField(blank=True, help_text="For blogs/videos/links hosted elsewhere")
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):  # pragma: no cover - trivial
+        return f"[{self.kind}] {self.title}"

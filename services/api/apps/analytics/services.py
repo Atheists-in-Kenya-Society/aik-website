@@ -121,3 +121,46 @@ def send_monthly_report() -> int:
         notify.queue_email(email, "AIK monthly report", text, related_ref="monthly-report")
         sent += 1
     return sent
+
+
+def timeseries(days: int = 30) -> dict:
+    """Daily series for staff charts: filled zero-days, Africa/Nairobi dates."""
+    from apps.petitions.models import Signature
+    from apps.tracking.models import TrackingEvent
+    days = max(1, min(365, int(days)))
+    today = timezone.localdate()
+    start = today - timedelta(days=days - 1)
+    def bucket(qs, date_field="created_at"):
+        out = {}
+        for row in qs.values_list(date_field, "pk"):
+            d = timezone.localtime(row[0]).date() if row[0] else None
+            if d and start <= d <= today:
+                out[d] = out.get(d, 0) + 1
+        return out
+    def amount_bucket(qs):
+        out = {}
+        for amount, created in qs.values_list("amount_ksh", "created_at"):
+            d = timezone.localtime(created).date()
+            if start <= d <= today:
+                out[d] = out.get(d, 0) + (amount or 0)
+        return out
+    paid = Payment.objects.filter(status=Payment.Status.PAID, created_at__date__gte=start)
+    initiated = Payment.objects.filter(created_at__date__gte=start)
+    new_members = bucket(Member.objects.filter(created_at__date__gte=start))
+    page_views = bucket(TrackingEvent.objects.filter(event_type="page_view", created_at__date__gte=start))
+    signatures = bucket(Signature.objects.filter(status="verified", created_at__date__gte=start))
+    paid_amounts = amount_bucket(paid)
+    spent_amounts = amount_bucket(Expense.objects.filter(status=Expense.Status.VERIFIED, created_at__date__gte=start))
+    labels, series = [], {k: [] for k in
+                          ("paid_ksh", "initiated", "new_members", "page_views", "signatures", "spent_ksh")}
+    initiated_b = bucket(initiated)
+    for offset in range(days):
+        d = start + timedelta(days=offset)
+        labels.append(d.isoformat())
+        series["paid_ksh"].append(paid_amounts.get(d, 0))
+        series["initiated"].append(initiated_b.get(d, 0))
+        series["new_members"].append(new_members.get(d, 0))
+        series["page_views"].append(page_views.get(d, 0))
+        series["signatures"].append(signatures.get(d, 0))
+        series["spent_ksh"].append(spent_amounts.get(d, 0))
+    return {"period_days": days, "labels": labels, "series": series}

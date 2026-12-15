@@ -25,7 +25,8 @@ class EventSerializer(serializers.ModelSerializer):
         model = Event
         fields = ["id", "title", "slug", "starts_at", "venue", "description",
                   "google_form_url", "capacity", "attendees_count", "confirmed_count",
-                  "waitlisted_count", "spots_left"]
+                  "waitlisted_count", "spots_left", "analytics_tracking_id", "is_archived",
+                  "recurrence", "is_template", "next_occurrence_at", "current_tracking_id"]
 
 
 class AttendeeSerializer(serializers.ModelSerializer):
@@ -34,4 +35,5 @@ class AttendeeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Attendee
         fields = ["id", "event", "event_title", "name", "email", "phone", "guests",
-                  "ticket_code", "checked_in", "source", "created_at"]
+                  "ticket_code", "checked_in", "status", "tracking_id", "occurrence_at",
+                  "source", "created_at"]
