@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import About from "./pages/About";
 import Admin from "./pages/Admin";
 import ArticleDetail from "./pages/ArticleDetail";
 import Contact from "./pages/Contact";
@@ -18,7 +19,7 @@ import { getConsent, setConsent, trackPageView } from "./tracking/tracker";
 
 export type Page =
   | "home" | "join" | "donate" | "events" | "petitions" | "media"
-  | "resources" | "team" | "news" | "article" | "shop" | "contact" | "portal" | "admin";
+  | "resources" | "team" | "about" | "news" | "article" | "shop" | "contact" | "portal" | "admin";
 
 /** Real URL paths (served by nginx SPA fallback). Staff portal = /staff. */
 const PATHS: Record<Page, string> = {
@@ -30,6 +31,7 @@ const PATHS: Record<Page, string> = {
   media: "/media",
   resources: "/resources",
   team: "/team",
+  about: "/about",
   news: "/news",
   article: "/news",
   shop: "/shop",
@@ -45,6 +47,7 @@ const NAV: { id: Page; label: string }[] = [
   { id: "petitions", label: "Petitions" },
   { id: "media", label: "Media Library" },
   { id: "resources", label: "Resources" },
+  { id: "about", label: "About" },
   { id: "team", label: "Team" },
   { id: "news", label: "News & Blog" },
   { id: "shop", label: "Shop" },
@@ -110,6 +113,7 @@ export default function App() {
       {page === "media" && <Media />}
       {page === "resources" && <Resources />}
       {page === "team" && <Team />}
+      {page === "about" && <About />}
       {page === "news" && <News />}
       {page === "article" && <ArticleDetail />}
       {page === "shop" && <Shop />}

@@ -132,6 +132,9 @@ class SignatureListView(viewsets.ReadOnlyModelViewSet):
     def export(self, request):
         """Masked CSV by default. ?full=1 (superuser + ?reason=) includes
         contacts; every export is audited."""
+        from apps.core.permissions import require_action
+        denied = require_action(request, "petitions", "export")
+        if denied: return denied
         import csv, io
         from django.http import HttpResponse
         full = request.query_params.get("full") == "1" and request.user.is_superuser

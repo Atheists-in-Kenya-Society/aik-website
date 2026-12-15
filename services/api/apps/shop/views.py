@@ -169,6 +169,9 @@ class OrderListView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def notify(self, request, pk=None):
+        from apps.core.permissions import require_action
+        denied = require_action(request, "orders", "notify")
+        if denied: return denied
         """Send the buyer a status/shipment message (email + SMS)."""
         order = self.get_object()
         services.notify_order_update(order, message=str(request.data.get("message", "")), author=request.user)

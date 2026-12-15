@@ -52,6 +52,9 @@ class NotificationTemplateViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def test_send(self, request, pk=None):
+        from apps.core.permissions import require_action
+        denied = require_action(request, "notifications", "send")
+        if denied: return denied
         tpl = self.get_object()
         recipient = str(request.data.get("recipient", "")).strip()
         if not recipient:
@@ -83,6 +86,9 @@ class ProviderTestView(APIView):
     permission_classes = [permissions.IsAdminUser]
 
     def post(self, request, kind):
+        from apps.core.permissions import require_action
+        denied = require_action(request, "notifications", "send")
+        if denied: return denied
         user = request.user
         if kind == "email":
             n = services.queue_email(user.email or "", "AIK provider test",

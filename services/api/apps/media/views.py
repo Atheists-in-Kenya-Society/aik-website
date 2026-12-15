@@ -18,6 +18,14 @@ class PublicThrottle(AnonRateThrottle):
 
 
 class MediaItemViewSet(viewsets.ModelViewSet):
+    def perform_create(self, serializer):
+        if self.request.FILES:
+            from apps.core.permissions import require_action
+            denied = require_action(self.request, "media", "upload")
+            if denied:
+                from rest_framework.exceptions import PermissionDenied
+                raise PermissionDenied(denied.data)
+        serializer.save()
     serializer_class = MediaItemSerializer
     lookup_field = "slug"
     filterset_fields = ["kind", "origin", "featured", "access", "is_published"]

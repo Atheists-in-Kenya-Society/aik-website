@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import CmsSections from "../components/CmsSections";
+
 import { api } from "../api/client";
 import { track, useFormAbandon } from "../tracking/tracker";
 
@@ -37,6 +39,7 @@ export default function Contact() {
   return (
     <main className="wide-page">
       <h1>Contact &amp; volunteer</h1>
+      <CmsSections pageKey="contact" />
       <p>
         Call/WhatsApp <strong>+254 799 919 666</strong> · hello@atheistsinkenya.org · Summit House, Moi
         Avenue, Nairobi.

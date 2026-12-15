@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import CmsSections from "../components/CmsSections";
+
 import { api, getToken } from "../api/client";
 import type { MediaItem } from "../api/types";
 import { track } from "../tracking/tracker";
@@ -43,6 +45,7 @@ export default function Media() {
   return (
     <main>
       <h1>Media library</h1>
+      <CmsSections pageKey="media" />
       <p>
         Books, podcasts, playlists, masterclasses, courses, conference recordings, programmes and
         articles — created by AIK or endorsed by us. Members-only items need a{" "}

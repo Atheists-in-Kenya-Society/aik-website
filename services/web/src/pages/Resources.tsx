@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import CmsSections from "../components/CmsSections";
+
 import { api } from "../api/client";
 import type { LegalCase, ResourceItem } from "../api/types";
 
@@ -30,6 +32,7 @@ export default function Resources() {
   return (
     <main>
       <h1>Resources</h1>
+      <CmsSections pageKey="resources" />
       <p>
         Freedom of religion &amp; belief library, legal work, press statements and reports.{" "}
         <a href="/api/content/feed.xml">RSS feed</a>

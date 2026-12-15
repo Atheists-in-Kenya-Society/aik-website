@@ -113,3 +113,39 @@ class SystemInfoView(APIView):
             "models_per_service": models_count,
             "debug": settings.DEBUG,
         })
+
+
+class BackupExportView(APIView):
+    """Super-admin: full portal data backup as JSON (audited). Excludes
+    credentials, tokens, OTP challenges and petition ID hashes."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if not request.user.is_superuser:
+            return Response({"message": "Super Admin only."}, status=403)
+        import json as _json
+        from django.core.serializers import serialize
+        from django.http import HttpResponse
+        from apps.content.models import Article, Enquiry, Subscriber
+        from apps.events.models import Event
+        from apps.media.models import MediaItem
+        from apps.memberships.models import Member
+        from apps.payments.models import Expense, Fund, Payment, Pledge
+        from apps.petitions.models import Petition
+        from apps.shop.models import Order, Product
+        from .models import AuditLog
+        collections = {
+            "funds": Fund.objects.all(), "expenses": Expense.objects.all(),
+            "payments": Payment.objects.all(), "pledges": Pledge.objects.all(),
+            "members": Member.objects.all(), "events": Event.objects.all(),
+            "petitions": Petition.objects.all(), "articles": Article.objects.all(),
+            "media": MediaItem.objects.all(), "products": Product.objects.all(),
+            "orders": Order.objects.all(), "enquiries": Enquiry.objects.all(),
+            "subscribers": Subscriber.objects.all(), "audit_log": AuditLog.objects.all(),
+        }
+        payload = {name: _json.loads(serialize("json", qs)) for name, qs in collections.items()}
+        audit(request.user, "data_backup_exported")
+        resp = HttpResponse(_json.dumps(payload, indent=1), content_type="application/json")
+        resp["Content-Disposition"] = 'attachment; filename="aik-backup.json"'
+        return resp

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import CmsSections from "../components/CmsSections";
+
 import { api } from "../api/client";
 import type { ShopProduct } from "../api/types";
 import { pollMessage, usePaymentPoll } from "../hooks/usePaymentPoll";
@@ -75,6 +77,7 @@ export default function Shop() {
   return (
     <main>
       <h1>Shop</h1>
+      <CmsSections pageKey="shop" />
       <p>Merchandise and materials supporting AIK — pay with M-Pesa STK Push.</p>
       {error && <p className="error">{error}</p>}
       <div className="card-grid">

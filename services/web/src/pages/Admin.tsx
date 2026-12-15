@@ -1612,6 +1612,10 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
                   <label>Page
                     <select value={sectionForm.page_key} onChange={(e) => setSectionForm({ ...sectionForm, page_key: e.target.value })}>
                       <option value="home">Home</option><option value="about">About / Philosophy</option>
+                      <option value="events">Events</option><option value="petitions">Petitions</option>
+                      <option value="media">Media Library</option><option value="resources">Resources</option>
+                      <option value="shop">Shop</option><option value="news">News &amp; Blog</option>
+                      <option value="donate">Donate</option><option value="join">Join</option><option value="contact">Contact</option>
                     </select>
                   </label>
                   <label>Section key<input value={sectionForm.section_key} onChange={(e) => setSectionForm({ ...sectionForm, section_key: e.target.value })} required placeholder="philosophy-strip" /></label>
@@ -1647,6 +1651,11 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
             <>
               <h1>Settings &amp; providers</h1>
               <GenericTable rows={providers ? [providers] : []} cols={["email_backend", "default_from_email", "sms_provider", "sms_sender_id", "sms_available", "google_oauth_configured", "inbound_email_configured"]} />
+              <div className="cta-row">
+                <button type="button" className="btn small" onClick={() => void api.exportCsv("/api/auth/staff/backup-export/", "aik-backup.json")}>
+                  Download full backup (JSON, Super Admin)
+                </button>
+              </div>
               {systemInfo && (
                 <section className="form-card">
                   <h3>System</h3>

@@ -87,7 +87,16 @@ class ArticleViewSet(viewsets.ModelViewSet):
             return qs
         return qs.filter(is_published=True)
 
+    def _check_publish(self, data):
+        if data.get("is_published"):
+            from apps.core.permissions import require_action
+            denied = require_action(self.request, "content", "publish")
+            if denied:
+                from rest_framework.exceptions import PermissionDenied
+                raise PermissionDenied(denied.data)
+
     def perform_create(self, serializer):
+        self._check_publish(serializer.validated_data)
         article = serializer.save()
         if article.is_published:
             if not article.published_at:
@@ -97,6 +106,7 @@ class ArticleViewSet(viewsets.ModelViewSet):
             services.notify_new_article(article)
 
     def perform_update(self, serializer):
+        self._check_publish(serializer.validated_data)
         was_published = serializer.instance.is_published
         article = serializer.save()
         if article.is_published and not article.published_at:

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import CmsSections from "../components/CmsSections";
+
 import { api } from "../api/client";
 import type { ApiEvent } from "../api/types";
 
@@ -17,6 +19,7 @@ export default function Events() {
   return (
     <main>
       <h1>Events</h1>
+      <CmsSections pageKey="events" />
       <p>
         <strong>The Godless Corner</strong> — every second Sunday, Swiss-Belinn Hotel Kileleshwa (free entry).{" "}
         <strong>Atheist Wednesday</strong> — weekly online meetup, Wednesdays 10pm EAT on Zoom.

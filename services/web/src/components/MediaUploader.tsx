@@ -90,7 +90,7 @@ export default function MediaUploader({
             e.target.value = "";
           }}
         />
-        <span className="uploader-drop">＋ Add pictures / videos / files<br /><small>Uploads show progress; Cloudinary when configured, otherwise stored with the form.</small></span>
+        <span className="uploader-drop">＋ Add pictures / videos / files<br /><small>Images, video, audio, PDF, Word (.doc/.docx) and PowerPoint (.ppt/.pptx) welcome. Uploads show live progress and go to Cloudinary when configured, otherwise they are stored with the form on AIK storage — PDFs and Office documents download, audio/video stream inline.</small></span>
       </label>
       {queue.length > 0 && (
         <ul className="uploader-list">

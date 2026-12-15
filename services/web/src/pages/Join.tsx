@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import CmsSections from "../components/CmsSections";
+
 import { api } from "../api/client";
 import { pollMessage, usePaymentPoll } from "../hooks/usePaymentPoll";
 import { track, useFormAbandon } from "../tracking/tracker";
@@ -77,6 +79,7 @@ export default function Join() {
   return (
     <main className="narrow">
       <h1>Join AIK</h1>
+      <CmsSections pageKey="join" />
       <ol className="steps">
         {STEPS.map((label, i) => (
           <li key={label} className={step === i + 1 ? "active" : ""}>

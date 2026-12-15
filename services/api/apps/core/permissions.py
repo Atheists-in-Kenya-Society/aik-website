@@ -90,10 +90,11 @@ def effective_permissions(user) -> dict:
         return {svc: {a: True for a in acts} for svc, acts in PERMISSION_CATALOG.items()}
     from .models import RolePolicy
     group_names = set(user.groups.values_list("name", flat=True))
-    if not group_names:
-        # Legacy group-only staff keep broad access via their group names.
+    policies = list(RolePolicy.objects.filter(name__in=group_names)) if group_names else []
+    if not policies:
+        # Legacy coarse groups (no matrix configured yet) keep broad staff access.
         return {svc: {a: True for a in acts} for svc, acts in PERMISSION_CATALOG.items()}
-    for policy in RolePolicy.objects.filter(name__in=group_names):
+    for policy in policies:
         for svc, actions in (policy.matrix or {}).items():
             if svc in result:
                 for action, enabled in (actions or {}).items():
@@ -104,3 +105,16 @@ def effective_permissions(user) -> dict:
 
 def user_can(user, service: str, action: str) -> bool:
     return bool(effective_permissions(user).get(service, {}).get(action))
+
+
+def require_action(request, service: str, action: str):
+    """Return a 403 Response when the user's role matrix denies the action, else None.
+    Superusers and legacy group-only staff (no policies) pass."""
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        from rest_framework.response import Response
+        return Response({"message": "Authentication required."}, status=401)
+    if user_can(user, service, action):
+        return None
+    from rest_framework.response import Response
+    return Response({"message": f"Your role does not permit {service}.{action}. Ask a Super Admin to update your role."}, status=403)

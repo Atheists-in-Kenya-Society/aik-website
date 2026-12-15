@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import CmsSections from "../components/CmsSections";
+
 import { api } from "../api/client";
 import type { Fund, SponsorshipCase } from "../api/types";
 import { pollMessage, usePaymentPoll } from "../hooks/usePaymentPoll";
@@ -96,6 +98,7 @@ export default function Donate() {
   return (
     <main className="wide-page">
       <h1>Donate</h1>
+      <CmsSections pageKey="donate" />
       <p>Choose where your support goes. Every fund shows its real progress, calculated from confirmed donations.</p>
 
       <div className="cta-row">

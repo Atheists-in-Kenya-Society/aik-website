@@ -225,6 +225,9 @@ class MemberExportView(APIView):
     permission_classes = [permissions.IsAdminUser]
 
     def get(self, request):
+        from apps.core.permissions import require_action
+        denied = require_action(request, "members", "export")
+        if denied: return denied
         import csv, io
         out = io.StringIO()
         w = csv.writer(out)

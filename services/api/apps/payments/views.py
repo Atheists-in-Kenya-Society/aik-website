@@ -99,6 +99,9 @@ class PaymentExportView(APIView):
     permission_classes = [permissions.IsAdminUser]
 
     def get(self, request):
+        from apps.core.permissions import require_action
+        denied = require_action(request, "payments", "export")
+        if denied: return denied
         import csv, io
         from apps.core.models import audit
         out = io.StringIO()
@@ -199,6 +202,9 @@ class ExpenseViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=["get"])
     def export(self, request):
         """Staff CSV of the full expense ledger (audited)."""
+        from apps.core.permissions import require_action
+        denied = require_action(request, "expenses", "export")
+        if denied: return denied
         import csv, io
         from django.http import HttpResponse
         from apps.core.models import audit as _audit

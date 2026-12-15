@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import CmsSections from "../components/CmsSections";
+
 import { api } from "../api/client";
 import type { Petition } from "../api/types";
 import { track, useFormAbandon } from "../tracking/tracker";
@@ -19,6 +21,7 @@ export default function Petitions() {
   return (
     <main>
       <h1>Petitions &amp; advocacy campaigns</h1>
+      <CmsSections pageKey="petitions" />
       <p>
         Petitions AIK is leading or endorsing. Signing uses strong verification: your national ID
         number (stored only as a secure hash — never the raw number) plus a one-time code sent to

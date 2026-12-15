@@ -58,7 +58,7 @@ footer and favicon.
 
 ```bash
 docker compose run --rm -e DB_ENGINE=sqlite --no-deps api python manage.py test
-# backend: 80 tests. Frontend type/build check runs inside the web image build:
+# backend: 83 tests. Frontend type/build check runs inside the web image build:
 docker compose build web
 ./scripts/verify.sh             # build + tests + boot + endpoint smoke checks
 ```

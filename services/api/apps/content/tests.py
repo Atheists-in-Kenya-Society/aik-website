@@ -172,3 +172,15 @@ class ArticleDetailEngagementTests(TestCase):
     def test_draft_detail_hidden_from_public(self):
         Article.objects.create(title="Draft", slug="hidden-draft", body="x", category="blog")
         self.assertEqual(self.client.get("/api/content/articles/hidden-draft/").status_code, 404)
+
+
+class CmsPublishSeedTests(TestCase):
+    def test_seed_publishes_about_sections(self):
+        from django.core.management import call_command
+        call_command("seed_cms_content")
+        from .models import PageSection
+        about = PageSection.objects.filter(page_key="about")
+        self.assertTrue(about.exists())
+        self.assertFalse(about.filter(is_draft=True).exists())
+        intros = PageSection.objects.filter(section_key="intro")
+        self.assertGreaterEqual(intros.count(), 8)

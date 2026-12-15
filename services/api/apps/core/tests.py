@@ -132,3 +132,35 @@ class MandatorySetupEnforcementTests(TestCase):
         r = c.get("/api/auth/staff/system-info/")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIn("migrations_applied", r.json())
+
+
+class RoleEnforcementTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import Group
+        User = get_user_model()
+        self.limited = User.objects.create_user("limited", "l@x.co.ke", "password12345")
+        self.limited.is_staff = True
+        self.limited.save()
+        g, _ = Group.objects.get_or_create(name="Content Editor")
+        self.limited.groups.add(g)
+        self.authed = APIClient(); self.authed.force_authenticate(user=self.limited)
+
+    def test_policy_matrix_denies_and_allows(self):
+        from .models import RolePolicy
+        from .permissions import sync_role_policy, user_can
+        policy = RolePolicy.objects.create(name="Content Editor", matrix={"content": {"publish": True}})
+        sync_role_policy(policy)
+        self.assertTrue(user_can(self.limited, "content", "publish"))
+        self.assertFalse(user_can(self.limited, "payments", "export"))
+        # export endpoint denied by matrix
+        r = self.authed.get("/api/payments/export/")
+        self.assertEqual(r.status_code, 403, r.content)
+
+    def test_backup_export_superuser_only(self):
+        boss = get_user_model().objects.create_superuser("backupboss", "bb@x.co.ke", "password12345")
+        c = APIClient(); c.force_authenticate(user=boss)
+        r = c.get("/api/auth/staff/backup-export/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIn("funds", r.json())
+        denied = self.authed.get("/api/auth/staff/backup-export/")
+        self.assertEqual(denied.status_code, 403)

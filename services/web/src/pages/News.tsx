@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import CmsSections from "../components/CmsSections";
+
 import { api } from "../api/client";
 import { stripBodyText } from "../components/ArticleBody";
 import type { Article } from "../api/types";
@@ -39,6 +41,7 @@ export default function News() {
   return (
     <main>
       <h1>News, statements &amp; weekly blog</h1>
+      <CmsSections pageKey="news" />
 
       <form onSubmit={subscribe} className="subscribe-widget form-card">
         <div>
