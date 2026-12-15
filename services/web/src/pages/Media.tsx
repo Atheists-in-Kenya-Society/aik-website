@@ -103,7 +103,7 @@ export default function Media() {
               {i.access === "members" ? " · members" : ""}
               {i.duration_minutes ? ` · ${i.duration_minutes} min` : ""}
             </p>
-            <h2>{i.title}</h2>
+            <h2><a href={`/media/${i.slug}`}>{i.title}</a></h2>
             {i.creator && <p className="muted">by {i.creator}</p>}
             <p>{i.description}</p>
             <button className="btn primary" onClick={() => void play(i)}>Watch / listen / read</button>

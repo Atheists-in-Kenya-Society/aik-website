@@ -30,6 +30,8 @@ class Member(TimeStampedModel):
     phone = models.CharField(max_length=20, blank=True, db_index=True)
     county = models.CharField(max_length=80, blank=True)
     membership_type = models.CharField(max_length=20, choices=Type.choices, default=Type.INDIVIDUAL)
+    role_title = models.CharField(max_length=120, blank=True,
+                                   help_text="Society role/title e.g. Volunteer Lead, Media Team (staff-specified)")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True)
     draft_data = models.JSONField(default=dict, blank=True)
     terms_accepted_at = models.DateTimeField(null=True, blank=True)

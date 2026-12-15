@@ -28,7 +28,7 @@ interface RsvpResult {
   amount_ksh: number;
 }
 
-function RsvpModal({ event, onClose, onConfirmed }: { event: ApiEvent; onClose: () => void; onConfirmed: () => void }) {
+export function RsvpModal({ event, onClose, onConfirmed }: { event: ApiEvent; onClose: () => void; onConfirmed: () => void }) {
   const [form, setForm] = useState({ name: "", phone: "", email: "", guests: 0, notes: "" });
   const [phase, setPhase] = useState<"form" | "paying" | "done">("form");
   const [result, setResult] = useState<RsvpResult | null>(null);
@@ -162,7 +162,7 @@ export default function Events() {
       <div className="card-grid">
         {events.map((ev) => (
           <article key={ev.id}>
-            <h2>{ev.title}</h2>
+            <h2><a href={`/events/${ev.slug}`}>{ev.title}</a></h2>
             <p>
               <strong>{new Date(ev.starts_at).toLocaleString()}</strong>
               {ev.venue ? ` · ${ev.venue}` : ""}

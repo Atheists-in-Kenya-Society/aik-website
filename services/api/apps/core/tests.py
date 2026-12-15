@@ -164,3 +164,16 @@ class RoleEnforcementTests(TestCase):
         self.assertIn("funds", r.json())
         denied = self.authed.get("/api/auth/staff/backup-export/")
         self.assertEqual(denied.status_code, 403)
+
+
+class SecurityAuditTests(TestCase):
+    def test_audit_endpoint_staff_only(self):
+        from .models import audit
+        staff = get_user_model().objects.create_superuser("audboss", "ab2@x.co.ke", "password12345")
+        audit(staff, "staff_2fa_enabled", "audboss")
+        c = APIClient(); c.force_authenticate(user=staff)
+        r = c.get("/api/auth/staff/security-audit/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(any(e["action"] == "staff_2fa_enabled" for e in r.json()["results"]))
+        anon = APIClient().get("/api/auth/staff/security-audit/")
+        self.assertIn(anon.status_code, (401, 403))

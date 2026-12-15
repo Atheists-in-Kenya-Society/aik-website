@@ -86,6 +86,12 @@ export const api = {
   // Content service
   listArticles: () => request<Paginated<Article>>("/api/content/articles/?is_published=true"),
   getArticle: (slug: string) => request<Article>(`/api/content/articles/${encodeURIComponent(slug)}/`),
+  getEvent: (slug: string) => request<ApiEvent>(`/api/events/events/${encodeURIComponent(slug)}/`),
+  getProduct: (slug: string) => request<ShopProduct>(`/api/shop/products/${encodeURIComponent(slug)}/`),
+  getMediaItem: (slug: string) => request<MediaItem>(`/api/media/items/${encodeURIComponent(slug)}/`),
+  securityAudit: () => request<{ results: Record<string, unknown>[] }>("/api/auth/staff/security-audit/"),
+  retryNotification: (id: number) =>
+    request<{ success: boolean; status: string }>(`/api/notifications/${id}/retry/`, { method: "POST", body: "{}" }),
   likeArticle: (slug: string, visitorId: string) =>
     request<{ liked: boolean; count: number }>(`/api/content/articles/${encodeURIComponent(slug)}/like/`, {
       method: "POST", body: JSON.stringify({ visitor_id: visitorId }),

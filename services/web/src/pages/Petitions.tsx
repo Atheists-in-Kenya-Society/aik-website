@@ -34,7 +34,7 @@ export default function Petitions() {
         {petitions.map((p) => (
           <article key={p.slug}>
             {p.image_url && <img src={p.image_url} alt="" style={{ maxWidth: "100%", borderRadius: 8 }} />}
-            <h2>{p.title}</h2>
+            <h2><a href={`/petitions/${p.slug}`}>{p.title}</a></h2>
             <p>{p.summary}</p>
             <p>
               <strong>{p.signature_count.toLocaleString()}</strong> verified signatures
@@ -68,7 +68,7 @@ export default function Petitions() {
   );
 }
 
-function PetitionDetail({ petition, onSigned }: { petition: Petition; onSigned: () => void }) {
+export function PetitionDetail({ petition, onSigned }: { petition: Petition; onSigned: () => void }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [fullName, setFullName] = useState("");
   const [idNumber, setIdNumber] = useState("");

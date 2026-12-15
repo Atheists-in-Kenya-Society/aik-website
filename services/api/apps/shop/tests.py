@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 from django.test import TestCase
 from rest_framework.test import APIClient
+from rest_framework.test import APIClient
 
 from apps.payments.models import Payment
 from apps.payments.tests import FakeDaraja, callback_payload
@@ -106,3 +107,11 @@ class AdvancedShopTests(TestCase):
         notified = c.post(f"/api/shop/orders/{order.id}/notify/", {"message": "On its way!"}, format="json")
         self.assertEqual(notified.status_code, 200)
         self.assertTrue(Notification.objects.filter(related_ref=f"order:{order.reference}").exists())
+
+
+class SlugDetailTests(TestCase):
+    def test_product_by_slug(self):
+        p = Product.objects.create(name="Cap", slug="aik-cap", price_ksh=700, stock=3)
+        r = self.client.get(f"/api/shop/products/{p.slug}/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["slug"], "aik-cap")

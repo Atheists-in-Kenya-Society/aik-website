@@ -150,3 +150,18 @@ class FeesEndpointTests(TestCase):
         r = self.client.get("/api/memberships/fees/")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIn("individual", r.json()["fees_ksh"])
+
+
+class RoleTitleTests(TestCase):
+    def test_staff_sets_role_title(self):
+        from django.contrib.auth import get_user_model
+        staff = get_user_model().objects.create_superuser("rtboss", "rt@x.co.ke", "password12345")
+        member = Member.objects.create(member_ref="AIK-2026-RT1", full_name="Role Person",
+                                       email="r@x.co.ke", phone="254700000000", status=Member.Status.ACTIVE)
+        c = APIClient(); c.force_authenticate(user=staff)
+        r = c.patch(f"/api/memberships/{member.id}/status/",
+                    {"role_title": "Media Lead", "membership_type": "student"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        member.refresh_from_db()
+        self.assertEqual(member.role_title, "Media Lead")
+        self.assertEqual(member.membership_type, "student")

@@ -7,7 +7,7 @@ from .models import Member
 class MemberSerializer(serializers.ModelSerializer):
     class Meta:
         model = Member
-        fields = ["id", "member_ref", "full_name", "email", "phone", "county", "membership_type",
+        fields = ["id", "member_ref", "full_name", "email", "phone", "county", "membership_type", "role_title",
                   "status", "joined_date", "expiry_date", "sms_opt_in", "email_opt_in", "created_at"]
 
 

@@ -206,6 +206,9 @@ class MemberStatusUpdateView(APIView):
                 return Response({"success": False, "message": "Invalid membership type."}, status=422)
             member.membership_type = mtype
             updates["membership_type"] = mtype
+        if "role_title" in request.data:
+            member.role_title = str(request.data["role_title"])[:120]
+            updates["role_title"] = member.role_title
         if "expiry_date" in request.data:
             import datetime as _dt
             try:
@@ -217,7 +220,7 @@ class MemberStatusUpdateView(APIView):
             return Response({"success": False, "message": "Nothing to update."}, status=422)
         updates["updated_at"] = timezone.now()
         member.save(update_fields=list(updates.keys()))
-        audit(request.user, f"member_status_{new_status}", member.member_ref or str(pk))
+        audit(request.user, "member_updated", f"{member.member_ref or pk}: {', '.join(sorted(updates.keys()))}")
         return Response({"success": True, "member": MemberSerializer(member).data})
 
 

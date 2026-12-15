@@ -6,8 +6,9 @@ from .models import (Article, ArticleComment, ArticleLike, CannedResponse, Enqui
 
 
 ARTICLE_ALLOWED_TAGS = ["p", "br", "strong", "em", "u", "s", "code", "pre", "a", "h1", "h2", "h3", "h4",
-                        "blockquote", "ul", "ol", "li", "hr", "img"]
-ARTICLE_ALLOWED_ATTRS = {"a": ["href", "title", "target", "rel"], "img": ["src", "alt", "title"]}
+                        "blockquote", "ul", "ol", "li", "hr", "img", "audio", "video", "source"]
+ARTICLE_ALLOWED_ATTRS = {"a": ["href", "title", "target", "rel", "class"], "img": ["src", "alt", "title"],
+                       "audio": ["src", "controls"], "video": ["src", "controls", "poster"], "source": ["src", "type"]}
 
 
 def _clean_html(value: str) -> str:

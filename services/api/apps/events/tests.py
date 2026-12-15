@@ -183,3 +183,11 @@ class NativeRsvpTests(TestCase):
                                  {"name": "Late Guest", "phone": "0700000009"}, format="json")
         self.assertEqual(r.json()["status"], "waitlisted")
         self.assertIsNone(r.json()["checkout_id"])
+
+
+class SlugDetailTests(TestCase):
+    def test_event_by_slug(self):
+        ev = make_event()
+        r = self.client.get(f"/api/events/events/{ev.slug}/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["slug"], ev.slug)

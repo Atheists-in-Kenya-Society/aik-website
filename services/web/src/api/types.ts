@@ -46,6 +46,7 @@ export interface Article {
   published_at: string | null;
   like_count?: number;
   comment_count?: number;
+  views_count?: number;
   cover_image?: string | null;
   attachment?: string | null;
   author_bio?: string;
@@ -236,6 +237,7 @@ export interface MediaItem {
   featured: boolean;
   access: string;
   plays_count: number;
+  transcript?: string;
 }
 
 export interface VisitorStats {

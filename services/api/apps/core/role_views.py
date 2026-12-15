@@ -149,3 +149,26 @@ class BackupExportView(APIView):
         resp = HttpResponse(_json.dumps(payload, indent=1), content_type="application/json")
         resp["Content-Disposition"] = 'attachment; filename="aik-backup.json"'
         return resp
+
+
+class SecurityAuditView(APIView):
+    """Staff: recent security-relevant audit entries (logins, invites, 2FA, exports)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if not request.user.is_staff:
+            return Response({"message": "Staff only."}, status=403)
+        from .models import AuditLog
+        try:
+            limit = max(1, min(200, int(request.query_params.get("limit", 50))))
+        except ValueError:
+            limit = 50
+        rows = []
+        for entry in AuditLog.objects.select_related("user").order_by("-id")[:limit]:
+            rows.append({
+                "id": entry.id, "action": entry.action, "detail": entry.detail,
+                "username": entry.user.username if entry.user else "",
+                "created_at": entry.created_at.isoformat(),
+            })
+        return Response({"results": rows})

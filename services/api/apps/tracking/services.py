@@ -82,6 +82,8 @@ def visitor_stats(days: int = 30) -> dict:
     since = timezone.now() - timedelta(days=days)
     qs = TrackingEvent.objects.filter(created_at__gte=since)
     by_type = dict(qs.values("event_type").annotate(n=Count("id")).values_list("event_type", "n"))
+    recent_cutoff = timezone.now() - timedelta(minutes=30)
+    recent = TrackingEvent.objects.filter(created_at__gte=recent_cutoff)
     abandon = qs.filter(event_type="form_abandon").values("metadata__form", "metadata__reason") \
         .annotate(n=Count("id")).order_by("-n")[:20]
     return {
@@ -90,6 +92,8 @@ def visitor_stats(days: int = 30) -> dict:
         "unique_visitors": qs.values("visitor_id").distinct().count(),
         "unique_devices": qs.exclude(device_id="").values("device_id").distinct().count(),
         "visits": qs.filter(is_visit_start=True).count(),
+        "recent_active_sessions_30m": recent.exclude(session_id="").values("session_id").distinct().count(),
+        "recent_active_devices_30m": recent.exclude(device_id="").values("device_id").distinct().count(),
         "sessions": qs.values("session_id").distinct().count(),
         "form_abandonment": [{"form": r["metadata__form"] or "?", "reason": r["metadata__reason"] or "?",
                               "count": r["n"]} for r in abandon],

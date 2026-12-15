@@ -384,6 +384,31 @@ export default function ArticleEditor({ initial, onSaved, onDone, authorSuggesti
               <input type="color" defaultValue="#1a114b" onChange={(e) => editor?.chain().focus().setColor(e.target.value).run()} />
             </label>
             <button type="button" className="tool" title="Link" onClick={insertLink}>🔗</button>
+            <button type="button" className="tool" title="Insert audio by URL" onClick={() => {
+              const url = window.prompt("Audio URL (mp3/ogg…)");
+              if (url) editor?.chain().focus().insertContent(`<audio controls src="${url}">Your browser does not support audio.</audio><p></p>`).run();
+            }}>♪</button>
+            <button type="button" className="tool" title="Insert call-to-action button" onClick={() => {
+              const label = window.prompt("Button label", "Join AIK");
+              const url = window.prompt("Button link URL", "/join");
+              if (label && url) editor?.chain().focus().insertContent(`<p><a class="cta-button" href="${url}">${label}</a></p><p></p>`).run();
+            }}>▣</button>
+            <select aria-label="Insert template" defaultValue="" onChange={(e) => {
+              const v = e.target.value;
+              if (!v || !editor) return;
+              const snippets: Record<string, string> = {
+                points: "<h2>Key points</h2><ul><li>First point</li><li>Second point</li><li>Third point</li></ul>",
+                quote: "<blockquote><p>Quote worth remembering.</p></blockquote><hr /><p></p>",
+                section: "<h2>Section heading</h2><p>Start writing this section…</p>",
+              };
+              editor.chain().focus().insertContent(snippets[v] ?? "").run();
+              e.target.value = "";
+            }}>
+              <option value="">Template ▾</option>
+              <option value="points">Key points</option>
+              <option value="quote">Quote feature</option>
+              <option value="section">New section</option>
+            </select>
             <button type="button" className="tool" title="Insert image" onClick={() => imageInputRef.current?.click()}>▣</button>
             <input ref={imageInputRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImageFile(f); }} />
             <button type="button" className={t(Boolean(editor?.isActive("bulletList")))} title="Bullet list" onClick={() => editor?.chain().focus().toggleBulletList().run()}>•≡</button>

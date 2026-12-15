@@ -4,6 +4,7 @@ import { api } from "./api/client";
 
 import About from "./pages/About";
 import Admin from "./pages/Admin";
+import EventDetail from "./pages/EventDetail";
 import ArticleDetail from "./pages/ArticleDetail";
 import Contact from "./pages/Contact";
 import Donate from "./pages/Donate";
@@ -11,9 +12,12 @@ import Events from "./pages/Events";
 import Home from "./pages/Home";
 import Join from "./pages/Join";
 import Media from "./pages/Media";
+import MediaDetail from "./pages/MediaDetail";
 import News from "./pages/News";
 import Petitions from "./pages/Petitions";
+import PetitionDetailPage from "./pages/PetitionDetailPage";
 import Portal from "./pages/Portal";
+import ProductDetail from "./pages/ProductDetail";
 import Resources from "./pages/Resources";
 import Shop from "./pages/Shop";
 import Team from "./pages/Team";
@@ -21,7 +25,8 @@ import { getConsent, setConsent, trackPageView } from "./tracking/tracker";
 
 export type Page =
   | "home" | "join" | "donate" | "events" | "petitions" | "media"
-  | "resources" | "team" | "about" | "news" | "article" | "shop" | "contact" | "portal" | "admin";
+  | "resources" | "team" | "about" | "news" | "article" | "shop" | "contact" | "portal" | "admin"
+  | "eventDetail" | "productDetail" | "mediaDetail" | "petitionDetail";
 
 /** Real URL paths (served by nginx SPA fallback). Staff portal = /staff. */
 const PATHS: Record<Page, string> = {
@@ -40,6 +45,10 @@ const PATHS: Record<Page, string> = {
   contact: "/contact",
   portal: "/portal",
   admin: "/staff",
+  eventDetail: "/events",
+  productDetail: "/shop",
+  mediaDetail: "/media",
+  petitionDetail: "/petitions",
 };
 
 const NAV: { id: Page; label: string }[] = [
@@ -60,6 +69,10 @@ const NAV: { id: Page; label: string }[] = [
 function pageFromPath(pathname: string): Page {
   const clean = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
   if (clean.startsWith("/news/")) return "article";
+  if (clean.startsWith("/events/")) return "eventDetail";
+  if (clean.startsWith("/shop/")) return "productDetail";
+  if (clean.startsWith("/media/")) return "mediaDetail";
+  if (clean.startsWith("/petitions/")) return "petitionDetail";
   const found = (Object.entries(PATHS) as [Page, string][]).find(
     ([, path]) => path !== "/" && clean === path,
   );
@@ -128,6 +141,10 @@ export default function App() {
       {page === "about" && <About />}
       {page === "news" && <News />}
       {page === "article" && <ArticleDetail />}
+      {page === "eventDetail" && <EventDetail />}
+      {page === "productDetail" && <ProductDetail />}
+      {page === "mediaDetail" && <MediaDetail />}
+      {page === "petitionDetail" && <PetitionDetailPage />}
       {page === "shop" && <Shop />}
       {page === "contact" && <Contact />}
       {page === "portal" && <Portal />}

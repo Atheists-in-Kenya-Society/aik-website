@@ -15,6 +15,17 @@ from .serializers import AttendeeSerializer, EventMediaSerializer, EventSerializ
 
 class EventViewSet(viewsets.ModelViewSet):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
+    lookup_value_regex = r"[^/]+"
+
+    def get_object(self):
+        from django.shortcuts import get_object_or_404
+        key = self.kwargs.get("pk", "")
+        if str(key).isdigit():
+            obj = get_object_or_404(self.get_queryset(), pk=key)
+        else:
+            obj = get_object_or_404(self.get_queryset(), slug=key)
+        self.check_object_permissions(self.request, obj)
+        return obj
     serializer_class = EventSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     filterset_fields = ["slug"]

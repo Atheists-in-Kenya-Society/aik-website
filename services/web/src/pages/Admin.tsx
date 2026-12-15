@@ -82,18 +82,32 @@ function cell(v: unknown): string {
 }
 
 function GenericTable({ rows, cols }: { rows: Row[]; cols: string[] }) {
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [rows]);
+  const pages = Math.max(1, Math.ceil(rows.length / 15));
+  const safePage = Math.min(page, pages);
+  const slice = rows.slice((safePage - 1) * 15, safePage * 15);
   if (!rows.length) return <p className="muted">No records yet.</p>;
   return (
-    <div className="table-wrap">
-      <table className="table">
-        <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>{cols.map((c) => <td key={c}>{cell(r[c])}</td>)}</tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+          <tbody>
+            {slice.map((r, i) => (
+              <tr key={i}>{cols.map((c) => <td key={c}>{cell(r[c])}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > 15 && (
+        <div className="data-table-pager">
+          <button type="button" className="btn small" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>← Prev</button>
+          <span>Page {safePage} of {pages} · {rows.length} rows</span>
+          <button type="button" className="btn small" disabled={safePage >= pages} onClick={() => setPage(safePage + 1)}>Next →</button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -222,6 +236,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
   const forcedSetup = Boolean(securityState && (securityState.must_setup_2fa as boolean) && !(securityState.totp_enabled as boolean));
   const [myMatrix, setMyMatrix] = useState<Record<string, Record<string, boolean>>>({});
   const [systemInfo, setSystemInfo] = useState<Row | null>(null);
+  const [auditRows, setAuditRows] = useState<Row[]>([]);
   const [statusMemberId, setStatusMemberId] = useState("");
   const [statusValue, setStatusValue] = useState("suspended");
 
@@ -266,6 +281,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
       settle(api.staffRolePolicies(), (r) => { setRoleCatalog(r.catalog); setRolePolicies(r.roles); }),
       settle(api.siteToggles(), (r) => setToggles((r.toggles ?? r) as Record<string, boolean>)),
       settle(api.chatUnread(), (r) => setChatUnread(r.unread)),
+      settle(api.securityAudit(), (r) => setAuditRows(r.results)),
       settle(api.myPermissions(), (r) => setMyMatrix(r.matrix)),
       settle(api.systemInfo(), (r) => setSystemInfo(r)),
       settle(api.listHeroSlides(), (r) => setHeroSlides(r.results)),
@@ -276,6 +292,10 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
   useEffect(() => {
     if (loggedIn) void load();
   }, [loggedIn, load]);
+
+  useEffect(() => {
+    document.querySelector(".staff-nav button.active")?.scrollIntoView({ block: "nearest" });
+  }, [section]);
 
   // Mandatory onboarding: invited staff stay on Security until TOTP is enabled.
   useEffect(() => {
@@ -1573,6 +1593,10 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
           {section === "security" && (
             <>
               <h1>Security &amp; sign-in</h1>
+              <div className="chart-grid">
+                <section className="chart-card"><h2>Recent security activity</h2>
+                  <GenericTable rows={auditRows} cols={["action", "detail", "username", "created_at"]} /></section>
+              </div>
               {Boolean(securityState?.must_setup_2fa) && (
                 <p className="error" role="alert">
                   Mandatory setup: confirm your email (done at first sign-in) and enable the authenticator app below to unlock the portal.

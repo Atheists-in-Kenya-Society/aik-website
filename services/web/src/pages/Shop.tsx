@@ -91,7 +91,7 @@ export default function Shop() {
             {(p.images?.[0]?.file || p.images?.[0]?.external_url || p.image_url) && (
               <img src={p.images?.[0]?.file || p.images?.[0]?.external_url || p.image_url} alt={p.name} style={{ maxWidth: "100%", borderRadius: 8 }} />
             )}
-            <h2>{p.name}</h2>
+            <h2><a href={`/shop/${p.slug}`}>{p.name}</a></h2>
             <p>{p.description}</p>
             <p>
               <strong>KES {p.price_ksh.toLocaleString()}</strong>

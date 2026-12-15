@@ -18,6 +18,15 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [permissions.IsAdminUser]
     filterset_fields = ["channel", "status"]
 
+    @action(detail=True, methods=["post"])
+    def retry(self, request, pk=None):
+        """Re-queue a failed/logged message and attempt delivery again."""
+        n = self.get_object()
+        n.status = Notification.Status.QUEUED
+        n.save(update_fields=["status", "updated_at"])
+        n = services.dispatch(n)
+        return Response({"success": True, "id": n.id, "status": n.status})
+
     @action(detail=False, methods=["post"])
     def dispatch_pending(self, request):
         return Response({"success": True, "counts": services.dispatch_pending()})

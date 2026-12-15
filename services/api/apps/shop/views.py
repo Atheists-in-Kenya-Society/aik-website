@@ -30,6 +30,17 @@ class CategoryViewSet(viewsets.ModelViewSet):
 
 
 class ProductViewSet(viewsets.ModelViewSet):
+    lookup_value_regex = r"[^/]+"
+
+    def get_object(self):
+        from django.shortcuts import get_object_or_404
+        key = self.kwargs.get("pk", "")
+        if str(key).isdigit():
+            obj = get_object_or_404(self.get_queryset(), pk=key)
+        else:
+            obj = get_object_or_404(self.get_queryset(), slug=key)
+        self.check_object_permissions(self.request, obj)
+        return obj
     queryset = Product.objects.order_by("name")
     serializer_class = ProductSerializer
     parser_classes = [MultiPartParser, FormParser, JSONParser]

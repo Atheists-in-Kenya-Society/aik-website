@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import ArticleBody from "../components/ArticleBody";
+import ArticleBody, { stripBodyText } from "../components/ArticleBody";
 import { api } from "../api/client";
 import type { Article } from "../api/types";
 import { getDeviceId, track } from "../tracking/tracker";
@@ -10,6 +10,16 @@ function initials(name: string): string {
 }
 
 export default function ArticleDetail() {
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    const onScroll = () => {
+      const el = document.documentElement;
+      const max = el.scrollHeight - el.clientHeight;
+      setProgress(max > 0 ? Math.min(100, (100 * el.scrollTop) / max) : 0);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   const slug = window.location.pathname.replace(/^\/news\//, "").replace(/\/$/, "");
   const [article, setArticle] = useState<Article | null>(null);
   const [error, setError] = useState("");
@@ -80,10 +90,12 @@ export default function ArticleDetail() {
   const enc = encodeURIComponent(pageUrl);
   const encTitle = encodeURIComponent(article.title);
 
+  const readMins = Math.max(1, Math.ceil(stripBodyText(article).split(/\s+/).filter(Boolean).length / 200));
   return (
     <main className="wide-page article-detail-page">
+      <div className="read-progress" style={{ width: `${progress}%` }} aria-hidden="true" />
       <p><a href="/news">← All news &amp; blog</a></p>
-      <p className="muted">{article.category} · {article.published_at ? new Date(article.published_at).toLocaleDateString() : ""}</p>
+      <p className="muted">{article.category} · {article.published_at ? new Date(article.published_at).toLocaleDateString() : ""} · {readMins} min read · {article.views_count ?? 0} views</p>
       <h1 className="article-detail-title">{article.title}</h1>
       {article.subtitle && <p className="article-subtitle">{article.subtitle}</p>}
       {authors.length > 0 && (

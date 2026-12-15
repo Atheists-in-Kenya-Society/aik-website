@@ -352,3 +352,17 @@ without charging.
 - **Editor:** word count/read time, slash insert menu, paste/drop
   images, floating Settings button, and CSS-counter section numbering
   in the canvas when enabled.
+
+## Detail pages & engagement
+
+Events (`/events/<slug>`), products (`/shop/<slug>`), media
+(`/media/<slug>`), petitions (`/petitions/<slug>`) and articles
+(`/news/<slug>`) all have dedicated detail pages addressable by slug
+(IDs still work for staff APIs). Articles carry a reading-progress bar,
+read time and view counts; likes are per-device toggles and comments
+are threaded with staff moderation. Event detail reuses the RSVP
+wizard (free instant ticket or paid STK confirmation) and Google
+Calendar deep links. The staff Security section shows the audit trail
+(`GET /api/auth/staff/security-audit/`); notifications can be retried
+per-message from the outbox; members carry an optional staff-set
+`role_title` shown in the portal.
