@@ -48,7 +48,7 @@ class ArticleSerializer(serializers.ModelSerializer):
                   "author_bio", "appendix", "references", "footnotes",
                   "theme_color", "heading_font", "body_font", "font_scale",
                   "divider_style", "numbered_sections", "indent_paragraphs",
-                  "like_count", "comment_count", "created_at"]
+                  "like_count", "comment_count", "views_count", "created_at"]
 
 
 class SubscriberSerializer(serializers.ModelSerializer):

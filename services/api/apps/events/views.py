@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from . import services
 from .models import Attendee, Event, EventMedia
-from .serializers import AttendeeSerializer, EventMediaSerializer, EventSerializer
+from .serializers import AttendeeSerializer, EventMediaSerializer, EventSerializer, RsvpSerializer
 
 
 class EventViewSet(viewsets.ModelViewSet):
@@ -24,6 +24,29 @@ class EventViewSet(viewsets.ModelViewSet):
         if not (self.request.user and self.request.user.is_staff and self.request.query_params.get("include_archived") == "1"):
             qs = qs.filter(is_archived=False)
         return qs
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.AllowAny], throttle_classes=[])
+    def rsvp(self, request, pk=None):
+        """Website RSVP (multi-step popup): free = instant ticket; paid = STK Push."""
+        from apps.payments.daraja import DarajaError
+        event = self.get_object()
+        serializer = RsvpSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            attendee, payment = services.create_rsvp(event, **serializer.validated_data)
+        except (ValueError, DarajaError) as exc:
+            return Response({"success": False, "message": str(exc)}, status=422)
+        body = {
+            "success": True,
+            "status": attendee.status,
+            "ticket_code": attendee.ticket_code,
+            "tracking_id": attendee.tracking_id,
+            "google_calendar_url": services.google_calendar_url(event),
+            "amount_ksh": payment.amount_ksh if payment else 0,
+            "checkout_id": payment.checkout_id if payment else None,
+            "reference": payment.reference if payment else None,
+        }
+        return Response(body, status=201 if payment is None else 202)
 
     @action(detail=True, methods=["get"])
     def calendar(self, request, pk=None):

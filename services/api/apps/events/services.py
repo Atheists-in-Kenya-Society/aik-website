@@ -80,7 +80,8 @@ def sync_rsvp(event: Event, sheet_row: dict) -> tuple[Attendee, bool]:
 def send_ticket(attendee: Attendee) -> None:
     ev = attendee.event
     msg = (f"AIK: You're confirmed for {ev.title} on {ev.starts_at:%Y-%m-%d %H:%M} "
-           f"at {ev.venue}. Ticket: {attendee.ticket_code}. Karibu!")
+           f"at {ev.venue}. Ticket: {attendee.ticket_code}. Karibu! "
+           f"Add to Google Calendar: {google_calendar_url(ev)}")
     if attendee.phone:
         notify.queue_sms(attendee.phone, msg, related_ref=attendee.ticket_code)
     if attendee.email:
@@ -249,3 +250,119 @@ def generate_recurring_events(now=None) -> int:
     two recurring templates and return how many were created/updated."""
     result = ensure_recurring_templates(now=now)
     return result["created"] + result["updated"]
+
+
+# --- Native RSVP (website multi-step popup) ------------------------------------
+def google_calendar_url(event: Event) -> str:
+    """Add-to-Google-Calendar deep link for the current edition."""
+    import urllib.parse
+    from datetime import timedelta as _td
+    start = event.next_occurrence_at or event.starts_at
+    end = start + _td(hours=2)
+    fmt = "%Y%m%dT%H%M%SZ"
+    params = {
+        "action": "TEMPLATE",
+        "text": event.title,
+        "dates": f"{start.strftime(fmt)}/{end.strftime(fmt)}",
+        "details": (event.description or "Atheists In Kenya Society event.")[:500],
+        "location": event.venue or "",
+    }
+    return "https://calendar.google.com/calendar/render?" + urllib.parse.urlencode(params)
+
+
+def _is_full(event: Event) -> bool:
+    if not event.capacity:
+        return False
+    return event.attendees.filter(status=Attendee.Status.CONFIRMED).count() >= event.capacity
+
+
+def create_rsvp(event: Event, *, name: str, phone: str = "", email: str = "",
+                guests: int = 0, notes: str = "", client=None):
+    """Create (or return the existing) RSVP for the current edition.
+
+    Free events confirm immediately with a ticket. Paid events start in
+    `pending_payment` with an STK Push for price × (1 + guests); the
+    payments `payment_paid` receiver (events/receivers.py) confirms the
+    ticket once Daraja calls back. Full events waitlist without charging.
+    Returns (attendee, payment_or_None)."""
+    from apps.core.phones import normalize_ke_phone
+    from apps.payments import services as payments
+    from apps.payments.daraja import DarajaError
+    from apps.payments.models import Payment
+
+    name = (name or "").strip()
+    phone_n = normalize_ke_phone(phone) if phone else ""
+    email_n = (email or "").strip().lower()
+    if len(name) < 2:
+        raise ValueError("Please enter your name.")
+    if not phone_n and not email_n:
+        raise ValueError("Provide a phone number or email so we can send your ticket.")
+    guests = max(0, min(10, int(guests or 0)))
+    data = {"name": name, "email": email_n or None, "phone": phone_n or None, "guests": guests}
+    key = dedupe_key(data)
+    existing = Attendee.objects.filter(event=event, dedupe_key=key).first()
+    if existing and existing.status != Attendee.Status.CANCELLED:
+        if (existing.status == Attendee.Status.PENDING_PAYMENT and event.price_ksh
+                and existing.payment is not None and existing.payment.status in ("failed", "cancelled", "timeout")):
+            payment = payments.initiate_stk(
+                purpose=Payment.Purpose.EVENT, amount_ksh=event.price_ksh * (1 + existing.guests),
+                phone=existing.phone or phone_n or "", email=existing.email or email_n,
+                name=existing.name, external_ref=existing.ticket_code,
+                description="AIK Event", client=client)
+            existing.payment = payment
+            existing.save(update_fields=["payment", "updated_at"])
+            return existing, payment
+        return existing, existing.payment
+
+    full = _is_full(event)
+    paid = bool(event.price_ksh) and not full
+    attendee = Attendee.objects.create(
+        event=event, dedupe_key=key, name=name, email=email_n, phone=phone_n or "",
+        guests=guests, notes=notes or "", ticket_code=make_ticket_code(),
+        tracking_id=getattr(event, "current_tracking_id", "") or "",
+        occurrence_at=getattr(event, "next_occurrence_at", None) or event.starts_at,
+        source="website_rsvp",
+        status=(Attendee.Status.WAITLISTED if full
+                else Attendee.Status.PENDING_PAYMENT if paid
+                else Attendee.Status.CONFIRMED))
+    if full:
+        msg = f"AIK: {event.title} is full — you're on the waitlist (code {attendee.ticket_code}). We'll confirm if a spot opens."
+        if attendee.phone:
+            notify.queue_sms(attendee.phone, msg, related_ref=attendee.ticket_code)
+        if attendee.email:
+            notify.queue_email(attendee.email, f"Waitlist: {event.title}", msg, related_ref=attendee.ticket_code)
+        return attendee, None
+    if paid:
+        amount = event.price_ksh * (1 + guests)
+        try:
+            payment = payments.initiate_stk(
+                purpose=Payment.Purpose.EVENT, amount_ksh=amount,
+                phone=phone_n or "", email=email_n, name=name,
+                external_ref=attendee.ticket_code, description="AIK Event",
+                client=client)
+        except (ValueError, DarajaError):
+            attendee.status = Attendee.Status.PENDING_PAYMENT
+            failed_payment = (Payment.objects.filter(external_ref=attendee.ticket_code)
+                              .order_by("-id").first())
+            attendee.payment = failed_payment
+            attendee.save(update_fields=["status", "payment", "updated_at"])
+            raise
+        attendee.payment = payment
+        attendee.save(update_fields=["payment", "updated_at"])
+        return attendee, payment
+    send_ticket(attendee)
+    return attendee, None
+
+
+def confirm_paid_attendee(attendee: Attendee) -> Attendee:
+    """Called by the payment_paid receiver: confirm or waitlist on capacity."""
+    if attendee.status == Attendee.Status.CONFIRMED:
+        return attendee
+    if _is_full(attendee.event):
+        attendee.status = Attendee.Status.WAITLISTED
+        attendee.save(update_fields=["status", "updated_at"])
+        return attendee
+    attendee.status = Attendee.Status.CONFIRMED
+    attendee.save(update_fields=["status", "updated_at"])
+    send_ticket(attendee)
+    return attendee

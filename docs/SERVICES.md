@@ -319,3 +319,15 @@ Invited staff receive a token after email-OTP sign-in, but
 navigation to Security. `GET /api/auth/staff/system-info/` (super-admin)
 reports version, database, applied migrations and models per service
 for the Settings page.
+
+## Event RSVPs & Google Calendar
+
+Website RSVPs are a multi-step popup (details → review → payment →
+ticket). Free events confirm instantly; paid events
+(`Event.price_ksh > 0`) start `pending_payment` with an STK Push for
+price × (1 + guests) via the payments service (`purpose=event`), and
+confirm on the Daraja callback — failures stay pending and can be
+retried from the popup. Tickets and confirmations carry a
+**Google Calendar** deep link (`google_calendar_url`, also on the
+public event cards) plus the `.ics` download. Full events waitlist
+without charging.

@@ -40,6 +40,7 @@ class Payment(TimeStampedModel):
         MEMBERSHIP = "membership"
         DONATION = "donation"
         SHOP = "shop"
+        EVENT = "event"
 
     class Status(models.TextChoices):
         PENDING = "pending"

@@ -35,7 +35,7 @@ class EventSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Event
-        fields = ["id", "title", "slug", "starts_at", "venue", "description",
+        fields = ["id", "title", "slug", "starts_at", "venue", "description", "price_ksh",
                   "google_form_url", "capacity", "attendees_count", "confirmed_count",
                   "waitlisted_count", "spots_left", "analytics_tracking_id", "is_archived", "media_items",
                   "recurrence", "is_template", "next_occurrence_at", "current_tracking_id"]
@@ -48,6 +48,23 @@ class AttendeeSerializer(serializers.ModelSerializer):
         model = Attendee
         fields = ["id", "event", "event_title", "name", "email", "phone", "guests",
                   "ticket_code", "checked_in", "status", "tracking_id", "occurrence_at",
-                  "source", "created_at"]
+                  "notes", "source", "created_at"]
 
 
+
+
+class RsvpSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=190, min_length=2)
+    phone = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+    email = serializers.EmailField(required=False, allow_blank=True, default="")
+    guests = serializers.IntegerField(min_value=0, max_value=10, default=0)
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
+
+    def validate_phone(self, value):
+        if not value:
+            return ""
+        from apps.core.phones import normalize_ke_phone
+        phone = normalize_ke_phone(value)
+        if not phone:
+            raise serializers.ValidationError("Enter a valid Kenyan phone number.")
+        return phone

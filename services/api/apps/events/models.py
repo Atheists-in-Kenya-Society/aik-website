@@ -11,6 +11,7 @@ class Event(TimeStampedModel):
     description = models.TextField(blank=True)
     google_form_url = models.URLField(blank=True, help_text="Public RSVP form (synced back into this service)")
     capacity = models.PositiveIntegerField(default=0, help_text="0 = unlimited")
+    price_ksh = models.PositiveIntegerField(default=0, help_text="0 = free entry; paid RSVPs go through STK Push")
     class Recurrence(models.TextChoices):
         NONE = "none"
         WEEKLY = "weekly"
@@ -41,8 +42,12 @@ class Attendee(TimeStampedModel):
         CONFIRMED = "confirmed"
         WAITLISTED = "waitlisted"
         CANCELLED = "cancelled"
+        PENDING_PAYMENT = "pending_payment"
 
-    status = models.CharField(max_length=12, choices=Status.choices, default=Status.CONFIRMED, db_index=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.CONFIRMED, db_index=True)
+    notes = models.TextField(blank=True, help_text="Dietary/access needs or other details from the RSVP form")
+    payment = models.OneToOneField("payments.Payment", null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="event_attendee")
     tracking_id = models.CharField(max_length=40, blank=True, db_index=True,
                                    help_text="Event edition tracking ID at RSVP time")
     occurrence_at = models.DateTimeField(null=True, blank=True)

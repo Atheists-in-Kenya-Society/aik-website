@@ -77,6 +77,11 @@ export const api = {
 
   // Events service
   listEvents: () => request<Paginated<ApiEvent>>("/api/events/events/"),
+  rsvpEvent: (id: number, data: Record<string, unknown>) =>
+    request<{ success: boolean; status: string; ticket_code: string; google_calendar_url: string;
+              amount_ksh: number; checkout_id: string | null; reference: string | null }>(
+      `/api/events/events/${id}/rsvp/`, { method: "POST", body: JSON.stringify(data) },
+    ),
 
   // Content service
   listArticles: () => request<Paginated<Article>>("/api/content/articles/?is_published=true"),

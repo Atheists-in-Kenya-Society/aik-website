@@ -481,3 +481,33 @@ main.wide-page { max-width: 1180px; }
 .slash-menu button:hover { background: var(--brand-orange); color: var(--brand-navy); }
 .editor-settings-fab { position: sticky; float: right; bottom: 1rem; margin-top: .8rem; }
 .editor-canvas { position: relative; }
+
+/* ==== RSVP modal + join layout ==== */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 90; background: rgba(13,8,40,.55);
+  display: grid; place-items: center; padding: 1rem; overflow-y: auto;
+}
+.modal-panel { position: relative; width: min(640px, 100%); max-height: 92dvh; overflow-y: auto; }
+.modal-close {
+  position: absolute; top: .6rem; right: .8rem; width: 38px; height: 38px; border-radius: 50%;
+  border: 1.5px solid var(--border); background: #fff; font-size: 1.3rem; font-weight: 800; cursor: pointer; z-index: 2;
+}
+.ticket-code {
+  font-family: ui-monospace, monospace; font-size: clamp(1.3rem, 4vw, 1.8rem); font-weight: 800;
+  letter-spacing: .12em; color: var(--brand-navy); background: #fff8ee; border: 2px dashed var(--brand-orange);
+  border-radius: 12px; padding: .8rem; text-align: center;
+}
+.join-layout { display: grid; grid-template-columns: minmax(260px, .85fr) minmax(0, 1.4fr); gap: clamp(1rem, 3vw, 2rem); align-items: start; }
+.join-info { position: sticky; top: 84px; }
+.join-review { background: #fff8ee; }
+.join-form-col .steps { overflow-x: auto; flex-wrap: nowrap; padding-bottom: .3rem; }
+.join-form-col .steps li { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 860px) {
+  .join-layout { grid-template-columns: 1fr; }
+  .join-info { position: static; }
+}
+@media (max-width: 480px) {
+  .modal-panel { padding: .4rem; }
+  .wizard-steps { flex-wrap: nowrap; overflow-x: auto; }
+  .wizard-steps li { flex-shrink: 0; }
+}

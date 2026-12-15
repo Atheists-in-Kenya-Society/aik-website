@@ -95,6 +95,12 @@ class ArticleViewSet(viewsets.ModelViewSet):
                 from rest_framework.exceptions import PermissionDenied
                 raise PermissionDenied(denied.data)
 
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        Article.objects.filter(pk=instance.pk).update(views_count=instance.views_count + 1)
+        instance.views_count += 1
+        return Response(self.get_serializer(instance).data)
+
     def perform_create(self, serializer):
         self._check_publish(serializer.validated_data)
         article = serializer.save()

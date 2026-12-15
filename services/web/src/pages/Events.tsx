@@ -1,20 +1,153 @@
 import { useEffect, useState } from "react";
 
 import CmsSections from "../components/CmsSections";
-
+import Wizard from "../components/Wizard";
 import { api } from "../api/client";
 import type { ApiEvent } from "../api/types";
+import { pollMessage, usePaymentPoll } from "../hooks/usePaymentPoll";
+import { track } from "../tracking/tracker";
+
+export function googleCalendarUrl(ev: ApiEvent): string {
+  const start = new Date(ev.next_occurrence_at ?? ev.starts_at);
+  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+  const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: ev.title,
+    dates: `${fmt(start)}/${fmt(end)}`,
+    details: (ev.description || "Atheists In Kenya Society event").slice(0, 500),
+    location: ev.venue || "",
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+interface RsvpResult {
+  status: string;
+  ticket_code: string;
+  google_calendar_url: string;
+  amount_ksh: number;
+}
+
+function RsvpModal({ event, onClose, onConfirmed }: { event: ApiEvent; onClose: () => void; onConfirmed: () => void }) {
+  const [form, setForm] = useState({ name: "", phone: "", email: "", guests: 0, notes: "" });
+  const [phase, setPhase] = useState<"form" | "paying" | "done">("form");
+  const [result, setResult] = useState<RsvpResult | null>(null);
+  const [error, setError] = useState("");
+  const poll = usePaymentPoll();
+  const paid = Boolean(event.price_ksh);
+  const total = paid ? (event.price_ksh ?? 0) * (1 + form.guests) : 0;
+
+  useEffect(() => {
+    if (poll.state.phase === "paid" && result) {
+      setPhase("done");
+      onConfirmed();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [poll.state.phase]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  async function submit() {
+    setError("");
+    const res = await api.rsvpEvent(event.id, { ...form, guests: Number(form.guests) });
+    setResult(res);
+    if (res.checkout_id) {
+      setPhase("paying");
+      poll.start(res.checkout_id);
+    } else {
+      setPhase("done");
+      onConfirmed();
+    }
+    track("form_complete", { form: "rsvp", slug: event.slug });
+  }
+
+  const f = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setForm({ ...form, [k]: e.target.value });
+
+  return (
+    <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={`RSVP for ${event.title}`} onClick={onClose}>
+      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="modal-close" onClick={onClose} aria-label="Close RSVP">×</button>
+        {phase === "done" && result ? (
+          <div className="rsvp-done">
+            <h2>You're in! 🎟</h2>
+            <p className="muted">{event.title} · {new Date(event.starts_at).toLocaleString()}</p>
+            <p>Your ticket code:</p>
+            <p className="ticket-code">{result.ticket_code}</p>
+            <p className="muted">Status: {result.status} — a copy is on its way by SMS/email.</p>
+            <div className="cta-row">
+              <a className="btn primary" href={result.google_calendar_url} target="_blank" rel="noreferrer">
+                Add to Google Calendar
+              </a>
+              <a className="btn" href={`/api/events/events/${event.id}/calendar/`}>Download .ics</a>
+              <button type="button" className="btn" onClick={onClose}>Done</button>
+            </div>
+          </div>
+        ) : phase === "paying" ? (
+          <div className="rsvp-paying">
+            <h2>Confirm your seat</h2>
+            <p>Enter your M-Pesa PIN to pay <strong>KES {total.toLocaleString()}</strong> for <strong>{event.title}</strong>.</p>
+            <p className="status" role="status">{pollMessage(poll.state, "Payment confirmed — your ticket is below!")}</p>
+            {poll.state.phase === "failed" && (
+              <button type="button" className="btn primary" onClick={() => void submit()}>Resend STK Push</button>
+            )}
+            <button type="button" className="btn" onClick={onClose}>Close</button>
+          </div>
+        ) : (
+          <Wizard
+            title={`RSVP — ${event.title}`}
+            confirmLabel={paid ? `Continue to payment (KES ${total.toLocaleString()})` : "Confirm RSVP"}
+            onCancel={onClose}
+            onConfirm={submit}
+            steps={[
+              {
+                key: "details", title: "Your details",
+                validate: () => (!form.name.trim() ? "Enter your name." : !form.phone.trim() && !form.email.trim() ? "Add a phone or email for your ticket." : null),
+                render: () => (<>
+                  <p className="muted">
+                    {new Date(event.next_occurrence_at ?? event.starts_at).toLocaleString()} · {event.venue}
+                    {paid ? ` · KES ${(event.price_ksh ?? 0).toLocaleString()} per person` : " · Free entry"}
+                  </p>
+                  <label>Full name *<input value={form.name} onChange={f("name")} autoComplete="name" /></label>
+                  <label>Phone (for ticket SMS)<input inputMode="tel" value={form.phone} onChange={f("phone")} placeholder="07…" /></label>
+                  <label>Email (for ticket email)<input type="email" value={form.email} onChange={f("email")} placeholder="you@example.com" /></label>
+                  <label>Additional guests<input type="number" min={0} max={10} value={form.guests} onChange={f("guests")} /></label>
+                  <label>Dietary / access needs<textarea rows={2} value={form.notes} onChange={f("notes")} placeholder="Anything we should know? (optional)" /></label>
+                </>),
+              },
+            ]}
+            review={() => (
+              <div className="form-card">
+                <p><strong>{form.name}</strong> · {form.phone || form.email}</p>
+                <p>{event.title} · {new Date(event.next_occurrence_at ?? event.starts_at).toLocaleString()}</p>
+                <p className="muted">Guests: +{form.guests}{form.notes ? ` · ${form.notes}` : ""}</p>
+                {paid && <p><strong>Total to pay: KES {total.toLocaleString()}</strong> — an M-Pesa STK Push follows on the next step.</p>}
+              </div>
+            )}
+          />
+        )}
+        {error && <p className="error">{error}</p>}
+      </div>
+    </div>
+  );
+}
 
 export default function Events() {
   const [events, setEvents] = useState<ApiEvent[]>([]);
   const [error, setError] = useState("");
+  const [rsvpFor, setRsvpFor] = useState<ApiEvent | null>(null);
 
-  useEffect(() => {
+  const load = () => {
     api
       .listEvents()
       .then((r) => setEvents(r.results))
       .catch(() => setError("Could not load events right now — please WhatsApp +254 799 919 666."));
-  }, []);
+  };
+  useEffect(load, []);
 
   return (
     <main>
@@ -24,7 +157,7 @@ export default function Events() {
         <strong>The Godless Corner</strong> — every second Sunday, Swiss-Belinn Hotel Kileleshwa (free entry).{" "}
         <strong>Atheist Wednesday</strong> — weekly online meetup, Wednesdays 10pm EAT on Zoom.
       </p>
-      <p>RSVP below: you&apos;ll get a confirmation with a ticket code by SMS/email, plus reminders before the event.</p>
+      <p>RSVP in a few taps below: you&apos;ll get a confirmation with a ticket code by SMS/email, plus reminders before the event.</p>
       {error && <p className="error">{error}</p>}
       <div className="card-grid">
         {events.map((ev) => (
@@ -44,35 +177,40 @@ export default function Events() {
             <p>{ev.description}</p>
             <EventCarousel items={ev.media_items ?? []} />
             <p className="muted">
-              {ev.confirmed_count ?? ev.attendees_count} confirmed
-              {ev.capacity > 0 ? ` · ${Math.max(0, ev.capacity - (ev.confirmed_count ?? 0))} spots left` : ""}
-              {ev.waitlisted_count ? ` · ${ev.waitlisted_count} waitlisted` : ""}
+              {ev.price_ksh ? `KES ${ev.price_ksh.toLocaleString()} per person` : "Free entry"}
+              {` · ${ev.confirmed_count ?? ev.attendees_count} confirmed`}
               {ev.spots_left !== null && ev.spots_left !== undefined
                 ? ev.spots_left === 0
-                  ? " · FULL — join the waitlist via the RSVP form"
+                  ? " · FULL — RSVP joins the waitlist"
                   : ` · ${ev.spots_left} spot(s) left`
                 : ""}
             </p>
             <div className="cta-row">
+              <button type="button" className="btn primary" onClick={() => setRsvpFor(ev)}>
+                RSVP{ev.price_ksh ? ` — KES ${ev.price_ksh.toLocaleString()}` : ""}
+              </button>
+              <a className="btn" href={googleCalendarUrl(ev)} target="_blank" rel="noreferrer">
+                Add to Google Calendar
+              </a>
               {ev.google_form_url && (
-                <a className="btn primary" href={ev.google_form_url} target="_blank" rel="noreferrer">
-                  RSVP — confirm attendance
+                <a className="btn small" href={ev.google_form_url} target="_blank" rel="noreferrer">
+                  Google Form instead
                 </a>
               )}
-              <a className="btn" href={`/api/events/events/${ev.id}/calendar/`}>
-                Add to calendar
-              </a>
             </div>
           </article>
         ))}
       </div>
       {events.length === 0 && !error && <p>No upcoming events scheduled yet.</p>}
 
+      {rsvpFor && (
+        <RsvpModal event={rsvpFor} onClose={() => setRsvpFor(null)} onConfirmed={load} />
+      )}
+
       <CancelRsvp />
     </main>
   );
 }
-
 
 function CancelRsvp() {
   const [ticket, setTicket] = useState("");
@@ -108,7 +246,6 @@ function CancelRsvp() {
     </form>
   );
 }
-
 
 function EventCarousel({ items }: { items: { id: number; kind: string; title: string; file_url: string | null; external_url: string }[] }) {
   const [idx, setIdx] = useState(0);

@@ -25,7 +25,7 @@ def initiate_stk(*, purpose: str, amount_ksh: int, phone: str, email: str = "",
     if amount_ksh < 1:
         raise ValueError("Invalid amount")
     payment = Payment.objects.create(
-        reference=_ref("MEM" if purpose == Payment.Purpose.MEMBERSHIP else "DON"),
+        reference=_ref("MEM" if purpose == Payment.Purpose.MEMBERSHIP else "EVT" if purpose == Payment.Purpose.EVENT else "DON"),
         purpose=purpose, amount_ksh=amount_ksh, phone=phone254,
         email=email, name=name, member_ref=member_ref, external_ref=external_ref,
         fund=fund, sponsorship_case=sponsorship_case)

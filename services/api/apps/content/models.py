@@ -19,6 +19,7 @@ class Article(TimeStampedModel):
     author = models.CharField(max_length=120, blank=True)
     is_published = models.BooleanField(default=False, db_index=True)
     published_at = models.DateTimeField(null=True, blank=True)
+    views_count = models.PositiveIntegerField(default=0)
     cover_image = models.ImageField(upload_to="articles/covers/", blank=True,
                                     help_text="Optional cover/banner image (shown in listings)")
     attachment = models.FileField(upload_to="articles/attachments/", blank=True,

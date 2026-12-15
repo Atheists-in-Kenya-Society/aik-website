@@ -20,6 +20,7 @@ export interface ApiEvent {
   venue: string;
   description: string;
   google_form_url: string;
+  price_ksh?: number;
   capacity: number;
   attendees_count: number;
   confirmed_count?: number;

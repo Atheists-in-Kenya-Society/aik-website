@@ -77,9 +77,21 @@ export default function Join() {
   }
 
   return (
-    <main className="narrow">
+    <main className="wide-page">
       <h1>Join AIK</h1>
       <CmsSections pageKey="join" />
+      <div className="join-layout">
+        <aside className="form-card join-info">
+          <h2>Why join?</h2>
+          <ul>
+            <li>Vote and stand for leadership in a legally registered society</li>
+            <li>Members-only tickets, media and event priority</li>
+            <li>A community across Kenya — Godless Corner, Atheist Wednesday, WhatsApp</li>
+            <li>Fund the legal defence of freedom of belief</li>
+          </ul>
+          <p className="muted">Membership is open to Kenyan citizens aged 18+. Your payment activates instantly by M-Pesa STK Push; receipts come by SMS and email. We never publish member lists.</p>
+        </aside>
+        <div className="join-form-col">
       <ol className="steps">
         {STEPS.map((label, i) => (
           <li key={label} className={step === i + 1 ? "active" : ""}>
@@ -164,7 +176,16 @@ export default function Join() {
           </>
         )}
         {step === 4 && (
-          <p>We will send an M-Pesa STK Push to {form.phone || "your phone"}. Enter your PIN to pay the membership fee.</p>
+          <>
+            <div className="form-card join-review">
+              <h3>Review before payment</h3>
+              <p><strong>{form.full_name}</strong> · {form.email}</p>
+              <p>Phone: {form.phone} · County: {form.county || "—"}</p>
+              <p>Membership: <strong>{form.membership_type}</strong></p>
+              <p className="muted">Eligibility confirmed ✓ · Terms accepted ✓</p>
+            </div>
+            <p>We will send an M-Pesa STK Push to {form.phone || "your phone"}. Enter your PIN to pay the membership fee.</p>
+          </>
         )}
 
         {error && <p className="error">{error}</p>}
@@ -191,6 +212,8 @@ export default function Join() {
           )}
         </div>
       </form>
+        </div>
+      </div>
     </main>
   );
 }

@@ -135,3 +135,51 @@ class EventMediaTests(TestCase):
         self.assertEqual(len(listed.json()), 1)
         detail = self.client.get(f"/api/events/events/{ev.id}/")
         self.assertEqual(len(detail.json()["media_items"]), 1)
+
+
+class NativeRsvpTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_free_rsvp_confirms_with_ticket_and_gcal(self):
+        ev = make_event()
+        r = self.client.post(f"/api/events/events/{ev.id}/rsvp/",
+                             {"name": "Jane W", "phone": "0712345678", "guests": 1}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["status"], "confirmed")
+        self.assertIn("calendar.google.com", r.json()["google_calendar_url"])
+        attendee = Attendee.objects.get()
+        self.assertEqual(attendee.source, "website_rsvp")
+        notes = Notification.objects.filter(related_ref=attendee.ticket_code)
+        self.assertTrue(notes.exists())
+        self.assertIn("calendar.google.com", notes.first().body)
+
+    def test_paid_rsvp_stk_then_callback_confirms(self):
+        from unittest.mock import patch
+        from apps.payments.tests import FakeDaraja, callback_payload
+        ev = make_event(price_ksh=500)
+        with patch("apps.payments.services.get_client", return_value=FakeDaraja("ws_CO_EV1")):
+            r = self.client.post(f"/api/events/events/{ev.id}/rsvp/",
+                                 {"name": "Paid Guest", "phone": "0712345678", "guests": 1,
+                                  "email": "p@x.co.ke"}, format="json")
+        self.assertEqual(r.status_code, 202, r.content)
+        self.assertEqual(r.json()["amount_ksh"], 1000)  # 500 x (1 + 1 guest)
+        attendee = Attendee.objects.get()
+        self.assertEqual(attendee.status, Attendee.Status.PENDING_PAYMENT)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post("/api/payments/daraja/callback/",
+                             callback_payload(checkout_id="ws_CO_EV1"), format="json")
+        attendee.refresh_from_db()
+        self.assertEqual(attendee.status, Attendee.Status.CONFIRMED)
+        self.assertTrue(Notification.objects.filter(related_ref=attendee.ticket_code).exists())
+
+    def test_paid_event_full_waitlists_without_charge(self):
+        from unittest.mock import patch
+        from apps.payments.tests import FakeDaraja
+        ev = make_event(price_ksh=500, capacity=1)
+        services.sync_rsvp(ev, ROW)
+        with patch("apps.payments.services.get_client", return_value=FakeDaraja("ws_CO_EV2")):
+            r = self.client.post(f"/api/events/events/{ev.id}/rsvp/",
+                                 {"name": "Late Guest", "phone": "0700000009"}, format="json")
+        self.assertEqual(r.json()["status"], "waitlisted")
+        self.assertIsNone(r.json()["checkout_id"])
