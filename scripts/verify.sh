@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 echo "== build =="
 docker compose build api web
 
-echo "== backend tests (97 expected, sqlite in-container) =="
+echo "== backend tests (100 expected, sqlite in-container) =="
 docker compose run --rm -e DB_ENGINE=sqlite --no-deps api python manage.py test
 
 echo "== boot stack =="

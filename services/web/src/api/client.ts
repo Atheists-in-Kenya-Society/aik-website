@@ -452,9 +452,19 @@ adminArticles: () => request<Paginated<Article>>("/api/content/articles/"),
     request<Record<string, unknown>>(`/api/petitions/petitions/${encodeURIComponent(slug)}/updates/`, {
       method: "POST", body: JSON.stringify(data),
     }),
-  chatMessages: (conversation: string) =>
-    request<{ results: Record<string, unknown>[] }>(`/api/chat/messages/?conversation=${encodeURIComponent(conversation)}`),
-  chatSend: async (conversation: string, body: string, attachment?: { url?: string; name?: string; file?: File }) => {
+  chatMessages: (conversation: string, beforeId?: number) =>
+    request<{ results: Record<string, unknown>[] }>(
+      `/api/chat/messages/?conversation=${encodeURIComponent(conversation)}${beforeId ? `&before_id=${beforeId}` : ""}`),
+  staffProfile: () => request<Record<string, unknown>>("/api/auth/staff/profile/"),
+  updateStaffProfile: (data: Record<string, unknown>) =>
+    request<{ success: boolean }>("/api/auth/staff/profile/", { method: "PATCH", body: JSON.stringify(data) }),
+  rotateToken: () =>
+    request<{ success: boolean; token: string }>("/api/auth/staff/rotate-token/", { method: "POST", body: "{}" }),
+  forwardChatMessage: (id: number, conversation: string) =>
+    request<Record<string, unknown>>(`/api/chat/messages/${id}/forward/`, {
+      method: "POST", body: JSON.stringify({ conversation }),
+    }),
+  chatSend: async (conversation: string, body: string, attachment?: { url?: string; name?: string; file?: File }, replyToId?: number | null) => {
     const token = getToken();
     if (attachment?.file) {
       const form = new FormData();
@@ -462,6 +472,7 @@ adminArticles: () => request<Paginated<Article>>("/api/content/articles/"),
       form.append("body", body);
       form.append("file", attachment.file);
       form.append("attachment_name", attachment.file.name);
+      if (replyToId) form.append("reply_to", String(replyToId));
       const res = await fetch(`${API_BASE}/api/chat/messages/`, {
         method: "POST", headers: token ? { Authorization: `Token ${token}` } : {}, body: form,
       });
@@ -471,7 +482,7 @@ adminArticles: () => request<Paginated<Article>>("/api/content/articles/"),
     }
     return request<Record<string, unknown>>("/api/chat/messages/", {
       method: "POST",
-      body: JSON.stringify({ conversation, body, attachment_url: attachment?.url ?? "", attachment_name: attachment?.name ?? "" }),
+      body: JSON.stringify({ conversation, body, attachment_url: attachment?.url ?? "", attachment_name: attachment?.name ?? "", reply_to: replyToId ?? undefined }),
     });
   },
   deleteProductImage: (productId: number, imageId: number) =>

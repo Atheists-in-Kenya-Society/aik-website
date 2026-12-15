@@ -17,7 +17,7 @@ declare global {
 type SectionId =
   | "overview" | "visitors" | "payments" | "members" | "funds" | "expenses"
   | "pledges" | "petitions" | "media" | "content" | "events" | "shop"
-  | "enquiries" | "notifications" | "staff" | "security" | "settings" | "chat" | "pages";
+  | "enquiries" | "notifications" | "staff" | "security" | "settings" | "chat" | "pages" | "profile";
 
 const SECTIONS: { id: SectionId; label: string; icon?: string }[] = [
   { id: "overview", label: "Overview" },
@@ -39,6 +39,7 @@ const SECTIONS: { id: SectionId; label: string; icon?: string }[] = [
   { id: "settings", label: "Settings & Providers" },
   { id: "chat", label: "Team Chat", icon: "chat" },
   { id: "pages", label: "Pages & Hero" },
+  { id: "profile", label: "My Profile" },
 ];
 
 const SECTION_GROUPS: { title: string; ids: SectionId[] }[] = [
@@ -47,7 +48,7 @@ const SECTION_GROUPS: { title: string; ids: SectionId[] }[] = [
   { title: "Engage", ids: ["events", "petitions", "chat"] },
   { title: "Content", ids: ["media", "content", "pages", "shop"] },
   { title: "Operations", ids: ["enquiries", "notifications"] },
-  { title: "System", ids: ["staff", "security", "settings"] },
+  { title: "System", ids: ["staff", "security", "settings", "profile"] },
 ];
 
 const ICONS: Record<SectionId, string> = {
@@ -70,6 +71,7 @@ const ICONS: Record<SectionId, string> = {
   security: "M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z M9 12l2 2 4-4",
   chat: "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z",
   pages: "M4 4h16v16H4z M4 9h16 M9 9v11",
+  profile: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8",
 };
 
 function SectionIcon({ id }: { id: SectionId }) {
@@ -453,7 +455,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
                     expenses: "expenses", pledges: "pledges", members: "members", events: "events",
                     petitions: "petitions", media: "media", content: "content", pages: "content",
                     shop: "shop", enquiries: "inbox", notifications: "notifications",
-                    staff: "staff", security: "security", settings: "settings", chat: "chat",
+                    staff: "staff", security: "security", settings: "settings", chat: "chat", profile: "security",
                   };
                   const noView = myMatrix[svc[s.id] ?? ""] && myMatrix[svc[s.id] ?? ""]?.view === false;
                   const locked = (forcedSetup && s.id !== "security") || noView;
@@ -1695,6 +1697,14 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
             </>
           )}
 
+          {section === "profile" && (
+            <>
+              <h1>My Profile</h1>
+              <p className="muted">Update the details shown across the portal. Email changes apply to sign-in immediately — use a mailbox you control.</p>
+              <ProfilePanel onSaved={() => void load()} />
+            </>
+          )}
+
           {section === "settings" && (
             <>
               <h1>Settings &amp; providers</h1>
@@ -1766,56 +1776,82 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
 }
 
 /** Team chat: team channel + staff DMs over WebSocket (REST fallback poll). */
+
 function ChatPanel() {
   const [conversations, setConversations] = useState<Row[]>([]);
   const [meId, setMeId] = useState<number | null>(null);
   const [active, setActive] = useState("team");
   const [messages, setMessages] = useState<Row[]>([]);
   const [draft, setDraft] = useState("");
-  const [attach, setAttach] = useState<{ url?: string; name: string; file?: File } | null>(null);
-  const [typingUser, setTypingUser] = useState("");
+  const [search, setSearch] = useState("");
   const [error, setError] = useState("");
+  const [replyTo, setReplyTo] = useState<Row | null>(null);
+  const [forwardFor, setForwardFor] = useState<Row | null>(null);
+  const [attach, setAttach] = useState<{ file?: File; url?: string; name: string } | null>(null);
+  const [showUploader, setShowUploader] = useState(false);
+  const [typingUser, setTypingUser] = useState("");
+  const [recording, setRecording] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
+  const activeRef = useRef(active);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
   const typingTimer = useRef<number | undefined>(undefined);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { activeRef.current = active; }, [active]);
 
   const loadConversations = useCallback(async () => {
     try {
       const r = await api.chatConversations();
       setConversations(r.conversations);
       if (r.me?.id) setMeId(r.me.id);
-    } catch { /* polling will retry */ }
+    } catch { /* polling retries */ }
   }, []);
 
-  const loadMessages = useCallback(async (key: string) => {
+  const loadMessages = useCallback(async (key: string, beforeId?: number) => {
     try {
-      const r = await api.chatMessages(key);
-      setMessages(r.results);
+      const r = await api.chatMessages(key, beforeId);
+      setMessages((cur) => {
+        if (!beforeId) return r.results;
+        const seen = new Set(cur.map((m) => m.id));
+        return [...r.results.filter((m) => !seen.has(m.id)), ...cur];
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load messages.");
     }
   }, []);
 
   useEffect(() => { void loadConversations(); }, [loadConversations]);
-  useEffect(() => { void loadMessages(active); }, [active, loadMessages]);
+  useEffect(() => { void loadMessages(active); setMobileOpen(true); }, [active, loadMessages]);
 
+  // WebSocket (single connection; re-subscribe DMs on conversation change)
   useEffect(() => {
     const token = getToken();
     if (!token) return;
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${proto}//${window.location.host}/ws/chat/?token=${encodeURIComponent(token)}`);
     wsRef.current = ws;
+    ws.onopen = () => {
+      if (activeRef.current.startsWith("dm:")) {
+        ws.send(JSON.stringify({ type: "subscribe_dm", user_id: Number(activeRef.current.slice(3)) }));
+      }
+    };
     ws.onmessage = (ev) => {
       try {
-        const data = JSON.parse(String(ev.data)) as { type?: string; message?: Row; username?: string; conversation?: string };
+        const data = JSON.parse(String(ev.data)) as { type?: string; message?: Row; id?: number; username?: string };
         if (data.type === "message" && data.message) {
           const m = data.message;
-          const convKey = m.kind === "team" ? "team" : `dm:${m.sender && typeof m.sender === "object" ? (m.sender as Row).id : m.recipient}`;
-          setMessages((cur) => {
-            const relevant = m.kind === "team" ? active === "team" : String(convKey) === active || String(m.recipient) === active.replace("dm:", "");
-            if (!relevant || cur.some((x) => x.id === m.id)) return cur;
-            return [...cur, m];
-          });
+          const isTeam = m.kind === "team";
+          const convKey = isTeam ? "team" : `dm:${(m.sender as Row | undefined)?.id ?? m.recipient}`;
+          const mine = Number((m.sender as Row | undefined)?.id ?? -1) === meId;
+          const peerId = isTeam ? null : Number(m.recipient ?? (m.sender as Row | undefined)?.id);
+          const relevant = isTeam ? activeRef.current === "team" : activeRef.current === `dm:${mine ? peerId : (m.sender as Row | undefined)?.id}`;
+          void convKey;
+          setMessages((cur) => (relevant && !cur.some((x) => x.id === m.id) ? [...cur, m] : cur));
           void loadConversations();
+        } else if (data.type === "deleted" && data.id) {
+          setMessages((cur) => cur.filter((x) => x.id !== data.id));
         } else if (data.type === "typing" && data.username) {
           setTypingUser(String(data.username));
           window.clearTimeout(typingTimer.current);
@@ -1823,78 +1859,352 @@ function ChatPanel() {
         }
       } catch { /* ignore malformed frames */ }
     };
-    const poll = window.setInterval(() => { void loadMessages(active); void loadConversations(); }, 8000);
+    const poll = window.setInterval(() => { void loadMessages(activeRef.current); void loadConversations(); }, 10000);
     return () => { window.clearInterval(poll); ws.close(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (active.startsWith("dm:") && wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: "subscribe_dm", user_id: Number(active.slice(3)) }));
+    }
   }, [active]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, active]);
 
   async function send(ev: React.FormEvent) {
     ev.preventDefault();
-    if (!draft.trim()) return;
+    if (!draft.trim() && !attach) return;
     try {
-      const saved = await api.chatSend(active, draft.trim(), attach ?? undefined);
+      const saved = await api.chatSend(active, draft.trim(), attach ?? undefined, replyTo ? Number(replyTo.id) : undefined);
       setMessages((cur) => (cur.some((x) => x.id === saved.id) ? cur : [...cur, saved as unknown as Row]));
-      setDraft("");
-      setAttach(null);
+      setDraft(""); setAttach(null); setReplyTo(null); setShowUploader(false);
       void loadConversations();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send.");
     }
   }
 
+  async function toggleRecord() {
+    if (recording) {
+      recorderRef.current?.stop();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        const ext = (recorder.mimeType || "audio/webm").includes("mp4") ? "m4a" : "webm";
+        setAttach({ file: new File([blob], `voice-note-${new Date().toISOString().slice(11, 19).replace(/:/g, "")}.${ext}`, { type: blob.type }) , name: `Voice note.${ext}` });
+        setRecording(false);
+      };
+      recorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch {
+      setError("Microphone access was denied — check browser permissions to record voice notes.");
+    }
+  }
+
+  async function forwardTo(conversation: string) {
+    if (!forwardFor) return;
+    try {
+      const saved = await api.forwardChatMessage(Number(forwardFor.id), conversation);
+      if (conversation === active) {
+        setMessages((cur) => [...cur, saved as unknown as Row]);
+      }
+      setNoticeMsg(`Forwarded to ${conversation === "team" ? "Team channel" : "direct message"}.`);
+      setForwardFor(null);
+      void loadConversations();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Forward failed.");
+    }
+  }
+
+  const [noticeMsg, setNoticeMsg] = useState("");
+  const filtered = conversations.filter((c) => String(c.label ?? "").toLowerCase().includes(search.toLowerCase()));
+  const activeConv = conversations.find((c) => String(c.key) === active);
+  const dayLabel = (iso: unknown) => {
+    if (!iso) return "";
+    const d = new Date(String(iso));
+    const today = new Date();
+    const yesterday = new Date(today.getTime() - 86400000);
+    const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+    if (same(d, today)) return "Today";
+    if (same(d, yesterday)) return "Yesterday";
+    return d.toLocaleDateString();
+  };
+  const timeLabel = (iso: unknown) => (iso ? new Date(String(iso)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+
   return (
-    <div className="chat-layout">
-      <div className="chat-list">
-        {conversations.map((c) => (
-          <button key={String(c.key)} type="button" className={active === c.key ? "active" : ""}
-            onClick={() => setActive(String(c.key))}>
-            {cell(c.label)} {Number(c.unread ?? 0) > 0 ? <span className="staff-badge">{cell(c.unread)}</span> : null}
-          </button>
-        ))}
-        {conversations.length === 0 && <p className="muted">No conversations yet.</p>}
-      </div>
-      <div className="form-card chat-pane">
-        {error && <p className="error">{error}</p>}
-        <div className="chat-messages">
-          {messages.map((m) => {
-            const sender = (m.sender ?? {}) as Row;
-            const mine = String(sender.id ?? "") === "" ? true : false;
-            void mine;
-            const isMine = meId !== null && Number(sender.id ?? -1) === meId;
+    <div className={`chat-layout whatsapp${mobileOpen ? " chat-open" : ""}`}>
+      <div className="chat-list-panel">
+        <input className="chat-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search conversations…" aria-label="Search conversations" />
+        <div className="chat-list">
+          {filtered.map((c) => {
+            const last = (c.last_message ?? null) as Row | null;
+            const other = (c.other ?? null) as Row | null;
+            const label = String(c.label ?? "Conversation");
             return (
-              <div key={String(m.id)} className="chat-msg">
-                <strong>{cell(sender.username || "You")}</strong>
-                {isMine && (
-                  <button type="button" className="linklike chat-delete"
-                    onClick={() => void (async () => {
-                      try {
-                        await api.deleteChatMessage(Number(m.id));
-                        setMessages((cur) => cur.filter((x) => x.id !== m.id));
-                      } catch { /* keep message on failure */ }
-                    })()}>Delete</button>
-                )}
-                <p style={{ margin: ".2rem 0" }}>{cell(m.body)}</p>
-                {m.attachment_url ? <a href={String(m.attachment_url)} target="_blank" rel="noreferrer">Attachment</a> : null}
-                <small>{cell(m.created_at)}</small>
+              <button key={String(c.key)} type="button" className={active === c.key ? "chat-conv active" : "chat-conv"}
+                onClick={() => { setActive(String(c.key)); setMessages([]); }}>
+                <span className="chat-avatar" data-hue={label.length % 5}>
+                  {c.kind === "team" ? "AIK" : label.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}
+                </span>
+                <span className="chat-conv-main">
+                  <span className="chat-conv-top"><strong>{label}</strong><small>{last ? timeLabel(last.created_at) : ""}</small></span>
+                  <span className="chat-conv-preview">
+                    {last ? (
+                      <>{Number((last.sender as Row | undefined)?.id ?? -1) === meId ? "You: " : ""}{last.body || (last.attachment_name ? "📎 Attachment" : "…")}</>
+                    ) : other ? "Say hello 👋" : "Team announcements & coordination"}
+                  </span>
+                </span>
+                {Number(c.unread ?? 0) > 0 && <span className="staff-badge">{cell(c.unread)}</span>}
+              </button>
+            );
+          })}
+          {filtered.length === 0 && <p className="muted">No conversations match.</p>}
+        </div>
+      </div>
+
+      <div className="form-card chat-pane whatsapp-pane">
+        <div className="chat-pane-head">
+          <button type="button" className="btn small chat-back" onClick={() => setMobileOpen(false)}>←</button>
+          <span className="chat-avatar" data-hue={String(activeConv?.label ?? "").length % 5}>
+            {active === "team" ? "AIK" : String(activeConv?.label ?? "?").split(/\s+/).map((w: string) => w[0]).slice(0, 2).join("").toUpperCase()}
+          </span>
+          <div>
+            <strong>{String(activeConv?.label ?? (active === "team" ? "Team channel" : "Direct message"))}</strong>
+            <small className="chat-status">{typingUser ? `${typingUser} is typing…` : active === "team" ? "All staff" : "Staff direct message"}</small>
+          </div>
+        </div>
+        {error && <p className="error">{error}</p>}
+        {noticeMsg && <p className="status">{noticeMsg}</p>}
+
+        <div className="chat-messages" ref={scrollRef}>
+          {messages.length >= 50 && (
+            <button type="button" className="btn small" onClick={() => void loadMessages(active, Number(messages[0].id))}>
+              ↑ Load earlier messages
+            </button>
+          )}
+          {messages.map((m, i) => {
+            const sender = (m.sender ?? {}) as Row;
+            const mine = meId !== null && Number(sender.id ?? -1) === meId;
+            const showDay = i === 0 || dayLabel(messages[i - 1]?.created_at) !== dayLabel(m.created_at);
+            const replyData = (m.reply_to_data ?? null) as Row | null;
+            const readBy = Array.isArray(m.read_by) ? (m.read_by as string[]) : [];
+            return (
+              <div key={String(m.id)}>
+                {showDay && <div className="chat-day">{dayLabel(m.created_at)}</div>}
+                <div className={mine ? "chat-msg mine" : "chat-msg theirs"}>
+                  {!mine && <strong className="chat-sender">{cell(sender.username)}</strong>}
+                  {Boolean(m.is_forwarded) && <div className="chat-forwarded">↪ Forwarded</div>}
+                  {replyData && (
+                    <div className="chat-quote">
+                      <strong>{cell(replyData.sender_name)}</strong>
+                      <span>{cell(replyData.body || replyData.attachment_name)}</span>
+                    </div>
+                  )}
+                  <p className="chat-body">{cell(m.body)}</p>
+                  <ChatAttachment msg={m} />
+                  <span className="chat-meta">
+                    <small>{timeLabel(m.created_at)}</small>
+                    {mine && <span className={readBy.length ? "ticks read" : "ticks"}>{readBy.length ? "✓✓" : "✓"}</span>}
+                  </span>
+                  <span className="chat-actions">
+                    <button type="button" onClick={() => setReplyTo(m)}>Reply</button>
+                    <button type="button" onClick={() => setForwardFor(m)}>Forward</button>
+                    {mine && <button type="button" onClick={() => void (async () => {
+                      try { await api.deleteChatMessage(Number(m.id)); setMessages((cur) => cur.filter((x) => x.id !== m.id)); } catch { /* keep */ }
+                    })()}>Delete</button>}
+                  </span>
+                </div>
               </div>
             );
           })}
-          {messages.length === 0 && <p className="muted">No messages yet — say hello 👋</p>}
+          {messages.length === 0 && <p className="muted">No messages yet — start the conversation.</p>}
         </div>
-        {typingUser && <p className="muted">{typingUser} is typing…</p>}
-        <MediaUploader multiple={false} onReady={(r) => {
-          if (r.file) setAttach({ file: r.file, name: r.file.name });
-          else if (r.url) setAttach({ url: r.url, name: "attachment" });
-        }} />
-        {attach && <p className="muted">Attached: {attach.name} <button type="button" className="linklike" onClick={() => setAttach(null)}>remove</button></p>}
+
+        {forwardFor && (
+          <div className="chat-forward-panel">
+            <strong>Forward to…</strong>
+            {conversations.map((c) => (
+              <button key={String(c.key)} type="button" className="btn small" onClick={() => void forwardTo(String(c.key))}>
+                {cell(c.label)}
+              </button>
+            ))}
+            <button type="button" className="btn small" onClick={() => setForwardFor(null)}>Cancel</button>
+          </div>
+        )}
+
+        {replyTo && (
+          <div className="chat-reply-bar">
+            <span>Replying to <strong>{cell((replyTo.sender as Row | undefined)?.username)}</strong>: {cell((replyTo.body as string) || "attachment")}</span>
+            <button type="button" className="linklike" onClick={() => setReplyTo(null)}>×</button>
+          </div>
+        )}
+        {attach && (
+          <p className="chat-attach-bar">
+            📎 {attach.name}
+            <button type="button" className="linklike" onClick={() => setAttach(null)}>remove</button>
+          </p>
+        )}
+        {showUploader && (
+          <MediaUploader multiple={false} onReady={(r) => {
+            if (r.file) setAttach({ file: r.file, name: r.file.name });
+            else if (r.url) setAttach({ url: r.url, name: "attachment" });
+          }} />
+        )}
+
         <form onSubmit={send} className="chat-input-row">
+          <button type="button" className="btn small" title="Attach image/video/audio/PDF/Word/PowerPoint"
+            onClick={() => setShowUploader(!showUploader)}>📎</button>
+          <button type="button" className={recording ? "btn small primary" : "btn small"} title={recording ? "Stop recording" : "Record voice note"}
+            onClick={() => void toggleRecord()}>{recording ? "■ Stop" : "🎙"}</button>
           <input value={draft} onChange={(e) => {
             setDraft(e.target.value);
-            wsRef.current?.send(JSON.stringify({ type: "typing", conversation: active }));
-          }} placeholder="Message…" aria-label="Chat message" />
+            if (wsRef.current?.readyState === WebSocket.OPEN) {
+              wsRef.current.send(JSON.stringify({ type: "typing", conversation: active }));
+            }
+          }} placeholder="Type a message…" aria-label="Chat message" />
           <button type="submit" className="btn primary">Send</button>
         </form>
       </div>
     </div>
+  );
+}
+
+function ChatAttachment({ msg }: { msg: Row }) {
+  const resolve = (v: unknown): string => {
+    const s = String(v ?? "");
+    if (!s) return "";
+    if (s.startsWith("http")) return s;
+    return s.startsWith("/") ? s : `/media/${s}`;
+  };
+  const fileUrl = resolve(msg.attachment_file);
+  const url = String(msg.attachment_url ?? "");
+  const name = String(msg.attachment_name ?? "") || fileUrl.split("/").pop() || "file";
+  const src = fileUrl || url;
+  if (!src && !name) return null;
+  if (!src) return <div className="chat-attach-chip">📎 {name}</div>;
+  const ext = (name.split(".").pop() ?? "").toLowerCase();
+  if (["mp4", "webm", "mov"].includes(ext)) return <video src={src} controls className="chat-video" />;
+  if (["mp3", "ogg", "wav", "m4a", "webm"].includes(ext)) return <audio src={src} controls className="chat-audio" />;
+  if (["png", "jpg", "jpeg", "gif", "webp"].includes(ext)) {
+    return (
+      <a href={src} target="_blank" rel="noreferrer">
+        <img src={src} alt={name} className="chat-image" />
+      </a>
+    );
+  }
+  return (
+    <a className="chat-attach-chip" href={src} target="_blank" rel="noreferrer">
+      📄 {name}
+    </a>
+  );
+}
+
+/** Own-profile editor: identity details, security summary, membership link, token rotation. */
+function ProfilePanel({ onSaved }: { onSaved?: () => void }) {
+  const [form, setForm] = useState({ first_name: "", last_name: "", email: "", phone: "", bio: "" });
+  const [meta, setMeta] = useState<Row | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.staffProfile()
+      .then((r) => {
+        setMeta(r);
+        setForm({
+          first_name: String(r.first_name ?? ""),
+          last_name: String(r.last_name ?? ""),
+          email: String(r.email ?? ""),
+          phone: String(r.phone ?? ""),
+          bio: String(r.bio ?? ""),
+        });
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load your profile."));
+  }, []);
+
+  async function save(ev: React.FormEvent) {
+    ev.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api.updateStaffProfile(form);
+      setNotice("Profile updated.");
+      onSaved?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save your profile.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rotate() {
+    if (!window.confirm("Rotate your sign-in token? Other devices will be signed out; this browser stays signed in with the new token.")) return;
+    try {
+      const res = await api.rotateToken();
+      setToken(res.token);
+      setNotice("Token rotated — this device stays signed in; other devices must sign in again.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Rotation failed.");
+    }
+  }
+
+  const security = (meta?.security ?? {}) as Row;
+  const membership = (meta?.membership ?? null) as Row | null;
+
+  return (
+    <>
+      <div className="chart-grid">
+        <section className="chart-card">
+          <h2>Account</h2>
+          <p><strong>{String(meta?.username ?? "…")}</strong></p>
+          <p className="muted">
+            {Array.isArray(meta?.groups) ? (meta.groups as string[]).join(", ") : "Staff"}
+            {meta?.is_superuser ? " · Super Admin" : ""}
+          </p>
+          <p className="muted">Joined {meta?.date_joined ? new Date(String(meta.date_joined)).toLocaleDateString() : "—"}</p>
+          {membership && (
+            <p className="muted">
+              Society membership: {String(membership.member_ref ?? "")} · {String(membership.membership_type ?? "")}
+              {membership.role_title ? ` · ${String(membership.role_title)}` : ""} · {String(membership.status ?? "")}
+            </p>
+          )}
+        </section>
+        <section className="chart-card">
+          <h2>Security</h2>
+          <p>Authenticator (TOTP): <strong>{security.totp_enabled ? "Enabled" : "Not enabled"}</strong></p>
+          <p>Email OTP verified: <strong>{security.email_verified || security.email_otp_verified ? "Yes" : "Pending first sign-in"}</strong></p>
+          <p>Backup codes remaining: <strong>{cell(security.backup_codes_remaining)}</strong></p>
+          {Boolean(security.must_setup_2fa) && <p className="error">Complete TOTP setup in Security &amp; sign-in to unlock the portal.</p>}
+          <button type="button" className="btn small" onClick={() => void rotate()}>Rotate sign-in token</button>
+        </section>
+      </div>
+
+      <form onSubmit={save} className="form-card">
+        <h3>Your details</h3>
+        <div className="editor-row">
+          <label>First name<input value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} /></label>
+          <label>Last name<input value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} /></label>
+        </div>
+        <label>Email<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+        <label>Phone<input inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+254 7…" /></label>
+        <label>Bio<textarea rows={3} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="One or two lines colleagues see in the portal…" /></label>
+        {error && <p className="error">{error}</p>}
+        {notice && <p className="status">{notice}</p>}
+        <button type="submit" className="btn primary" disabled={busy}>{busy ? "Saving…" : "Save profile"}</button>
+      </form>
+    </>
   );
 }

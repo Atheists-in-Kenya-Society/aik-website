@@ -33,6 +33,8 @@ class StaffSecurity(TimeStampedModel):
     totp_secret = models.CharField(max_length=64, blank=True)
     totp_enabled = models.BooleanField(default=False)
     backup_code_hashes = models.JSONField(default=list, blank=True)
+    phone = models.CharField(max_length=20, blank=True)
+    bio = models.TextField(blank=True, help_text="Short profile bio shown in the portal directory")
     email_verified = models.BooleanField(default=False)
     must_setup_2fa = models.BooleanField(default=False, db_index=True,
                                          help_text="Forced onboarding: portal stays on Security until TOTP is enabled")

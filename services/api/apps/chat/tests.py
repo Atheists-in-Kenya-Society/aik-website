@@ -60,7 +60,9 @@ class ChatWebSocketTests(TestCase):
         from channels.layers import get_channel_layer
         from .serializers import ChatMessageSerializer
         layer = get_channel_layer()
-        await layer.group_send("team", {"type": "chat.message", "message": ChatMessageSerializer(msg).data})
+        from asgiref.sync import sync_to_async as _s2a2
+        _payload = await _s2a2(lambda: ChatMessageSerializer(msg).data)()
+        await layer.group_send("team", {"type": "chat.message", "message": _payload})
         response = await comm_b.receive_json_from(timeout=5)
         self.assertEqual(response["type"], "message")
         self.assertEqual(response["message"]["body"], "WS hello")
@@ -111,3 +113,30 @@ class ChatDeleteTests(TestCase):
         msg = ca.post("/api/chat/messages/", {"conversation": "team", "body": "delete me"}, format="json").json()
         self.assertEqual(cb.delete(f"/api/chat/messages/{msg['id']}/").status_code, 403)
         self.assertEqual(ca.delete(f"/api/chat/messages/{msg['id']}/").status_code, 200)
+
+
+class ReplyForwardAttachTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.a = User.objects.create_superuser("repa", "ra@x.co.ke", "password12345")
+        self.b = User.objects.create_user("repb", "rb@x.co.ke", "password12345")
+        self.b.is_staff = True; self.b.save()
+        self.ca = APIClient(); self.ca.force_authenticate(user=self.a)
+
+    def test_reply_and_forward(self):
+        first = self.ca.post("/api/chat/messages/", {"conversation": "team", "body": "original"}, format="json").json()
+        reply = self.ca.post("/api/chat/messages/",
+                             {"conversation": "team", "body": "my reply", "reply_to": first["id"]}, format="json")
+        self.assertEqual(reply.status_code, 201, reply.content)
+        self.assertEqual(reply.json()["reply_to_data"]["body"], "original")
+        fwd = self.ca.post(f"/api/chat/messages/{first['id']}/forward/",
+                           {"conversation": f"dm:{self.b.id}"}, format="json")
+        self.assertEqual(fwd.status_code, 201, fwd.content)
+        self.assertTrue(fwd.json()["is_forwarded"])
+        self.assertEqual(fwd.json()["forwarded_from"], first["id"])
+
+    def test_rejects_executable_attachment(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        bad = SimpleUploadedFile("evil.exe", b"MZ", content_type="application/octet-stream")
+        r = self.ca.post("/api/chat/messages/", {"conversation": "team", "file": bad}, format="multipart")
+        self.assertEqual(r.status_code, 422)

@@ -366,3 +366,17 @@ Calendar deep links. The staff Security section shows the audit trail
 (`GET /api/auth/staff/security-audit/`); notifications can be retried
 per-message from the outbox; members carry an optional staff-set
 `role_title` shown in the portal.
+
+## Profile & chat v2
+
+- **My Profile** (`/staff` → System → My Profile): staff update first/
+  last name, email, phone and bio (`GET/PATCH /api/auth/staff/profile/`),
+  see their roles, society-membership link and security summary, and
+  rotate their sign-in token (`POST /api/auth/staff/rotate-token/`).
+- **Team chat** is a WhatsApp-style two-pane workspace: conversation
+  list with avatars, last-message preview, unread badges and search;
+  bubbles with day separators, reply quotes, forwarded labels,
+  read ticks, image/video/audio rendering and file chips
+  (PDF/Word/PowerPoint/desktop files via the shared uploader);
+  reply, forward-to-conversation, voice-note recording, typing
+  indicators and own-message deletion over WebSocket + REST.

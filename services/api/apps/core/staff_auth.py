@@ -19,7 +19,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import StaffChallenge, StaffInvite, StaffSecurity
+from .models import StaffChallenge, StaffInvite, StaffSecurity, audit
 from .permissions import ALL_STAFF_GROUPS, user_has_role
 
 
@@ -306,3 +306,88 @@ class StaffDirectoryView(APIView):
             user.is_active = bool(request.data["active"])
             user.save(update_fields=["is_active"])
         return Response({"success": True})
+
+
+class StaffProfileView(APIView):
+    """Own-profile: identity details staff can update from the portal."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if not request.user.is_staff:
+            return Response({"message": "Staff only."}, status=403)
+        security, _ = StaffSecurity.objects.get_or_create(user=request.user)
+        member = None
+        try:
+            from apps.memberships.models import Member
+            m = Member.objects.filter(user=request.user).first()
+            if m is not None:
+                member = {"member_ref": m.member_ref, "role_title": m.role_title,
+                          "membership_type": m.membership_type, "status": m.status}
+        except Exception:
+            member = None
+        return Response({
+            "id": request.user.id,
+            "username": request.user.username,
+            "first_name": request.user.first_name,
+            "last_name": request.user.last_name,
+            "email": request.user.email,
+            "phone": security.phone,
+            "bio": security.bio,
+            "groups": list(request.user.groups.values_list("name", flat=True)),
+            "is_superuser": request.user.is_superuser,
+            "date_joined": request.user.date_joined.isoformat(),
+            "security": {
+                "totp_enabled": security.totp_enabled,
+                "email_verified": security.email_verified,
+                "must_setup_2fa": security.must_setup_2fa,
+                "backup_codes_remaining": len(security.backup_code_hashes or []),
+            },
+            "membership": member,
+        })
+
+    def patch(self, request):
+        if not request.user.is_staff:
+            return Response({"message": "Staff only."}, status=403)
+        user = request.user
+        changed = []
+        if "first_name" in request.data:
+            user.first_name = str(request.data["first_name"])[:150]
+            changed.append("first_name")
+        if "last_name" in request.data:
+            user.last_name = str(request.data["last_name"])[:150]
+            changed.append("last_name")
+        if "email" in request.data:
+            email = str(request.data["email"]).strip().lower()
+            if "@" not in email:
+                return Response({"message": "Enter a valid email."}, status=422)
+            if User.objects.filter(email__iexact=email).exclude(id=user.id).exists():
+                return Response({"message": "That email is already in use."}, status=422)
+            user.email = email
+            changed.append("email")
+        user.save(update_fields=[f for f in changed])
+        security, _ = StaffSecurity.objects.get_or_create(user=user)
+        sec_changed = []
+        if "phone" in request.data:
+            security.phone = str(request.data["phone"])[:20]
+            sec_changed.append("phone")
+        if "bio" in request.data:
+            security.bio = str(request.data["bio"])[:1000]
+            sec_changed.append("bio")
+        if sec_changed:
+            security.save(update_fields=sec_changed + ["updated_at"])
+        audit(user, "staff_profile_updated", ",".join(changed + sec_changed))
+        return Response({"success": True, "updated": changed + sec_changed})
+
+
+class RotateTokenView(APIView):
+    """Invalidate all existing tokens for the user and issue a fresh one."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        Token.objects.filter(user=request.user).delete()
+        token = Token.objects.create(user=request.user)
+        audit(request.user, "staff_token_rotated")
+        return Response({"success": True, "token": token.key,
+                         "message": "Signed in on this device with a new token. Other devices must sign in again."})

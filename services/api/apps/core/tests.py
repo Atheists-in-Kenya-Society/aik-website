@@ -177,3 +177,34 @@ class SecurityAuditTests(TestCase):
         self.assertTrue(any(e["action"] == "staff_2fa_enabled" for e in r.json()["results"]))
         anon = APIClient().get("/api/auth/staff/security-audit/")
         self.assertIn(anon.status_code, (401, 403))
+
+
+class ProfileTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            "profiler", "prof@example.co.ke", "password12345")
+        self.user.is_staff = True
+        self.user.save()
+        self.authed = APIClient(); self.authed.force_authenticate(user=self.user)
+
+    def test_profile_get_patch_and_rotate(self):
+        r = self.authed.get("/api/auth/staff/profile/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["username"], "profiler")
+        self.assertIn("security", r.json())
+        p = self.authed.patch("/api/auth/staff/profile/",
+                              {"first_name": "Pro", "phone": "+254700000000", "bio": "Media lead"}, format="json")
+        self.assertEqual(p.status_code, 200, p.content)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Pro")
+        sec = StaffSecurity.objects.get(user=self.user)
+        self.assertEqual(sec.phone, "+254700000000")
+        self.assertEqual(sec.bio, "Media lead")
+        # rotate: old token no longer authenticates, new one does
+        from rest_framework.authtoken.models import Token
+        old, _ = Token.objects.get_or_create(user=self.user)
+        rot = self.authed.post("/api/auth/staff/rotate-token/", {}, format="json")
+        self.assertEqual(rot.status_code, 200, rot.content)
+        self.assertNotEqual(rot.json()["token"], old.key)
+        stale = APIClient(); stale.credentials(HTTP_AUTHORIZATION=f"Token {old.key}")
+        self.assertIn(stale.get("/api/memberships/").status_code, (401, 403))

@@ -19,6 +19,9 @@ class ChatMessage(TimeStampedModel):
     attachment_url = models.URLField(blank=True)
     attachment_name = models.CharField(max_length=200, blank=True)
     attachment_file = models.FileField(upload_to="chat/", blank=True)
+    reply_to = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="replies")
+    forwarded_from = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL,
+                                       related_name="forwards")
 
     class Meta:
         ordering = ["id"]

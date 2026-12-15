@@ -59,6 +59,9 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
     async def chat_message(self, event):
         await self.send_json({"type": "message", "message": event["message"]})
 
+    async def chat_deleted(self, event):
+        await self.send_json({"type": "deleted", "id": event["id"]})
+
     async def chat_typing(self, event):
         await self.send_json({"type": "typing", "user_id": event["user_id"],
                               "username": event.get("username", ""),
