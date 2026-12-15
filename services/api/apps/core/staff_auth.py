@@ -97,6 +97,11 @@ def complete_challenge(raw, code):
                 valid = True
     if not valid:
         return None
+    if row.method == "email":
+        sec, _ = StaffSecurity.objects.get_or_create(user=row.user)
+        if not sec.email_verified:
+            sec.email_verified = True
+            sec.save(update_fields=["email_verified", "updated_at"])
     StaffChallenge.objects.filter(user=row.user).delete()
     token, _ = Token.objects.get_or_create(user=row.user)
     return row.user, token.key
@@ -133,7 +138,11 @@ class StaffVerifyView(APIView):
         if not result:
             return Response({"message": "Code is invalid or expired."}, status=status.HTTP_400_BAD_REQUEST)
         user, token = result
-        return Response({"token": token, "username": user.get_username()})
+        sec = StaffSecurity.objects.filter(user=user).first()
+        setup_required = bool(sec and sec.must_setup_2fa and not sec.totp_enabled)
+        return Response({"token": token, "username": user.get_username(),
+                         "setup_required": setup_required,
+                         "email_verified": bool(sec and sec.email_verified)})
 
 
 def google_staff_user(credential):
@@ -208,6 +217,10 @@ class StaffInviteAcceptView(APIView):
         user.set_password(password)
         user.is_active = True
         user.save(update_fields=["password", "is_active"])
+        security, _ = StaffSecurity.objects.get_or_create(user=user)
+        security.must_setup_2fa = True
+        security.email_verified = False
+        security.save(update_fields=["must_setup_2fa", "email_verified", "updated_at"])
         invite.accepted_at = timezone.now()
         invite.save(update_fields=["accepted_at", "updated_at"])
         return Response({"success": True})
@@ -218,7 +231,11 @@ class StaffSecurityView(APIView):
 
     def get(self, request):
         security, _ = StaffSecurity.objects.get_or_create(user=request.user)
-        return Response({"totp_enabled": security.totp_enabled, "email_verified": bool(request.user.email),
+        return Response({"username": request.user.username, "email": request.user.email,
+                         "groups": list(request.user.groups.values_list("name", flat=True)),
+                         "totp_enabled": security.totp_enabled, "email_verified": bool(request.user.email),
+                         "email_otp_verified": security.email_verified,
+                         "must_setup_2fa": security.must_setup_2fa,
                          "backup_codes_remaining": len(security.backup_code_hashes or [])})
 
     def post(self, request):
@@ -237,10 +254,12 @@ class StaffSecurityView(APIView):
             if not security.totp_secret or not valid_totp(security.totp_secret, str(request.data.get("code", ""))):
                 return Response({"message": "Authenticator code did not match."}, status=400)
             security.totp_enabled = True
+            security.must_setup_2fa = False
             backup_plain = ["".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8)) for _ in range(8)]
             security.backup_code_hashes = [digest(f"backup:{c}") for c in backup_plain]
-            security.save(update_fields=["totp_enabled", "backup_code_hashes", "updated_at"])
-            return Response({"totp_enabled": True,
+            security.setup_completed_at = timezone.now()
+            security.save(update_fields=["totp_enabled", "must_setup_2fa", "setup_completed_at", "backup_code_hashes", "updated_at"])
+            return Response({"totp_enabled": True, "must_setup_2fa": False,
                              "backup_codes": ["-".join([c[:4], c[4:]]) for c in backup_plain]})
         if action == "disable":
             if not security.totp_enabled or not valid_totp(security.totp_secret, str(request.data.get("code", ""))):

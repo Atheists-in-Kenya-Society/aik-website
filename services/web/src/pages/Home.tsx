@@ -2,10 +2,24 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
 import type { ApiEvent } from "../api/types";
+import ArticleBody from "../components/ArticleBody";
 import type { Page } from "../App";
 
 export default function Home({ go }: { go: (p: Page) => void }) {
   const [nextEvent, setNextEvent] = useState<ApiEvent | null>(null);
+  const [slides, setSlides] = useState<Record<string, unknown>[]>([]);
+  const [sections, setSections] = useState<Record<string, unknown>[]>([]);
+  const [slideIdx, setSlideIdx] = useState(0);
+
+  useEffect(() => {
+    api.publicPage("home").then((r) => { setSlides(r.hero_slides); setSections(r.sections); }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (slides.length < 2) return;
+    const t = window.setInterval(() => setSlideIdx((i) => (i + 1) % slides.length), 6000);
+    return () => window.clearInterval(t);
+  }, [slides.length]);
 
   useEffect(() => {
     api
@@ -16,6 +30,37 @@ export default function Home({ go }: { go: (p: Page) => void }) {
 
   return (
     <main>
+      {slides.length > 0 ? (
+        <section className="hero hero-cms">
+          {(() => {
+            const s = slides[slideIdx] ?? slides[0];
+            return (
+              <>
+                {Boolean(s.video_url) ? (
+                  <video className="hero-media" src={String(s.video_url)} autoPlay muted loop playsInline />
+                ) : Boolean(s.image_url) ? (
+                  <img className="hero-media" src={String(s.image_url)} alt="" />
+                ) : null}
+                <p className="eyebrow">{String(s.eyebrow ?? "")}</p>
+                <h1>{String(s.title ?? "")}</h1>
+                <p>{String(s.text ?? "")}</p>
+                <div className="cta-row">
+                  {Boolean(s.cta_url) && <a className="btn primary" href={String(s.cta_url)}>{String(s.cta_label ?? "Learn more")}</a>}
+                  <button className="btn" onClick={() => go("join")}>Join AIK</button>
+                  <button className="btn" onClick={() => go("donate")}>Donate</button>
+                </div>
+                <div className="hero-dots">
+                  {slides.map((sl, i) => (
+                    <button key={String(sl.id)} type="button" aria-label={`Slide ${i + 1}`}
+                      className={i === slideIdx ? "hero-dot active" : "hero-dot"}
+                      onClick={() => setSlideIdx(i)} />
+                  ))}
+                </div>
+              </>
+            );
+          })()}
+        </section>
+      ) : (
       <section className="hero">
         <p className="eyebrow">Atheists In Kenya Society</p>
         <h1>Dedicated to equality for atheists and other non-religious Kenyans.</h1>
@@ -36,6 +81,14 @@ export default function Home({ go }: { go: (p: Page) => void }) {
           </button>
         </div>
       </section>
+      )}
+
+      {sections.map((s) => (
+        <section key={String(s.section_key)} className="cms-section">
+          {Boolean(s.heading) && <h2>{String(s.heading)}</h2>}
+          <ArticleBody article={{ body: String(s.body ?? ""), title: String(s.heading ?? ""), slug: String(s.section_key ?? ""), category: "", author: "", is_published: true, published_at: null } as never} />
+        </section>
+      ))}
 
       <section className="card-grid">
         <article>

@@ -1,9 +1,10 @@
 import { useState } from "react";
 
 import { api } from "../api/client";
-import { track } from "../tracking/tracker";
+import { track, useFormAbandon } from "../tracking/tracker";
 
 export default function Contact() {
+  useFormAbandon("contact", "form");
   const [type, setType] = useState<"contact" | "volunteer" | "media">("contact");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -34,12 +35,21 @@ export default function Contact() {
   }
 
   return (
-    <main className="narrow">
+    <main className="wide-page">
       <h1>Contact &amp; volunteer</h1>
       <p>
         Call/WhatsApp <strong>+254 799 919 666</strong> · hello@atheistsinkenya.org · Summit House, Moi
         Avenue, Nairobi.
       </p>
+      <div className="contact-layout">
+        <aside className="form-card">
+          <h2>Reach us directly</h2>
+          <p><strong>Call / WhatsApp:</strong> +254 799 919 666</p>
+          <p><strong>Email:</strong> hello@atheistsinkenya.org</p>
+          <p><strong>Office:</strong> Summit House, Moi Avenue, Nairobi</p>
+          <p className="muted">Media enquiries, membership questions, legal-help referrals and volunteering all start here — we route your message to the right team.</p>
+          <p><a className="btn" href="/events">This month&apos;s events →</a></p>
+        </aside>
       <form onSubmit={submit} className="form-card">
         <label>
           I&apos;m here to…
@@ -85,6 +95,7 @@ export default function Contact() {
           {type === "volunteer" ? "Apply to volunteer" : "Send"}
         </button>
       </form>
+      </div>
     </main>
   );
 }

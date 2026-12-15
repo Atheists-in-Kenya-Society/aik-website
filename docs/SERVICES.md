@@ -244,3 +244,78 @@ arrives via the signed webhook (`POST /api/content/email-ingest/`,
 `X-AIK-Inbound-Secret`) or the IMAP poller
 (`fetch_email_queries`, deduped by Message-ID), and can be marked handled
 from the portal.
+
+## CMS pages & hero (`content`)
+
+`GET /api/content/pages/<key>/` serves active hero slides (image/video,
+title/text/CTA carousel) and visible sections for a page; staff manage
+them in Portal → Articles & Blog → Pages (hero slides) with
+`seed_cms_content` providing researched drafts (philosophy, Humanists
+International affiliation, achievements timeline) that stay hidden until
+AIK approves/publishes them.
+
+## Shop (advanced)
+
+Categories, multi-image products, verified reviews, discount codes
+(percent/fixed, windows, usage caps, minimum spend), bundles/packages,
+and an order workspace (status pipeline, carrier/tracking, buyer
+messages via notifications). `GET /api/shop/stats/` feeds sales charts
+by product/category plus review ratings. Creation flows are multi-step
+wizards with review; uploads go to Cloudinary when configured
+(`POST /api/media/cloudinary-signature/` signed params), else local
+storage — the same uploader powers media, events, petitions and products.
+
+## Roles & mandatory onboarding (`core`)
+
+`GET/POST /api/auth/staff/roles/` stores a tap-to-select matrix
+(service × view/create/edit/delete/export/verify/send/publish/upload…)
+per role and compiles it onto the role's Django permissions;
+`GET /api/auth/staff/my-permissions/` returns the effective matrix.
+Invited staff must: accept invite → set password → confirm email OTP →
+**complete TOTP setup** (portal stays on Security until done) before
+full access. `GET/PUT /api/auth/staff/site-settings/` manages public
+feature toggles (maintenance, registrations, donations, shop,
+petitions, tracking); `GET /api/auth/site-settings/public/` is the
+public read. Provider tests live under `/api/notifications/providers/test/<kind>/`.
+
+## Team chat (`chat`, WebSockets)
+
+Channels + Redis (Compose `redis` service, `REDIS_URL`); `ws/chat/?token=`
+authenticates staff, joins the team channel and DM-pair groups.
+REST mirrors (`/api/chat/conversations|messages|unread/`) power the
+portal Chat section with read receipts and unread badges; broadcasts
+degrade gracefully to polling if the broker is unreachable.
+
+## Tracking v2 — visits, devices, form abandonment
+
+A **visit** is one session per device (30-minute inactivity rotation,
+stable per-device ID): page views attach to their visit
+(`is_visit_start` on the first event). Dashboard headline metrics are
+**Visits** and **Unique devices**. Form funnels emit
+`form_start/step/error/abandon/complete` with reason codes
+(`closed_tab`, `network_offline`, `idle_timeout`, submit failures) and
+step reached — never field values (server-side metadata allowlist).
+
+## Articles: detail, likes, comments (`content`)
+
+Articles are addressable by slug (`GET /api/content/articles/<slug>/`,
+ids still accepted for the staff editor). `POST …/<slug>/like/`
+(device-keyed toggle), `GET/POST …/<slug>/comments/` (threaded, one
+level), and staff moderation at `/api/content/article-comments/`.
+The public article page (`/news/<slug>`) renders the TipTap HTML
+(sanitised server-side with bleach; legacy markdown still supported)
+with byline authors, like/share actions and threaded comments.
+Excerpts on `/news` are always stripped to clean text — never raw
+markup. The staff editor is a Substack-style TipTap canvas with a
+selection bubble menu, inline title/subtitle/author chips, autosave
+drafts, and a Continue step for design/structure/publish settings.
+
+## Mandatory staff onboarding & system info (`core`)
+
+Invited staff receive a token after email-OTP sign-in, but
+`MandatorySetupTokenAuthentication` rejects every non-security API with
+`403 {setup_required: true}` until TOTP setup is completed and
+`must_setup_2fa` clears — the portal UI mirrors this by locking
+navigation to Security. `GET /api/auth/staff/system-info/` (super-admin)
+reports version, database, applied migrations and models per service
+for the Settings page.

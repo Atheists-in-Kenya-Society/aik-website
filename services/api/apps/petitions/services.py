@@ -130,3 +130,125 @@ def notify_petition_launch(petition: Petition) -> int:
         notify.queue_email(m.email, subject, body, related_ref=f"petition-launch:{petition.slug}")
         sent += 1
     return sent
+
+
+# --- File import (CSV / JSON / TXT / DOCX) -----------------------------------
+_FIELD_ALIASES = {
+    "title": ["title", "name", "petition"],
+    "slug": ["slug"],
+    "summary": ["summary", "description", "overview"],
+    "the_ask": ["theask", "ask", "demand", "request"],
+    "target_authority": ["targetauthority", "target", "authority", "addressee"],
+    "goal_count": ["goalcount", "goal", "signatures", "targetsignatures"],
+    "body": ["body", "details", "text"],
+}
+
+
+def _norm_key(k: str) -> str:
+    return "".join(ch for ch in str(k).lower() if ch.isalnum())
+
+
+def _map_row(row: dict) -> dict:
+    norm = {_norm_key(k): v for k, v in row.items()}
+    out = {}
+    for field, aliases in _FIELD_ALIASES.items():
+        for a in aliases:
+            if norm.get(a) not in (None, ""):
+                out[field] = norm[a]
+                break
+    return out
+
+
+def _docx_text(data: bytes) -> str:
+    import io, re, zipfile
+    import xml.etree.ElementTree as ET
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        xml = zf.read("word/document.xml")
+    root = ET.fromstring(xml)
+    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    paras = []
+    for p in root.iter("{%s}p" % ns["w"]):
+        paras.append("".join(n.text or "" for n in p.iter("{%s}t" % ns["w"])))
+    return "\n".join(paras)
+
+
+def _labelled_text(text: str) -> dict:
+    out = {}
+    current = None
+    for line in text.splitlines():
+        m = re.match(r"\s*(title|summary|description|the ask|ask|target(?: authority)?|goal(?: count)?|body)\s*:\s*(.*)", line, re.I)
+        if m:
+            key = _norm_key(m.group(1)).replace("authority", "authority")
+            current = {"title": "title", "summary": "summary", "description": "summary",
+                       "theask": "the_ask", "ask": "the_ask", "target": "target_authority",
+                       "targetauthority": "target_authority", "goal": "goal_count",
+                       "goalcount": "goal_count", "body": "body"}.get(key)
+            if current:
+                out[current] = m.group(2).strip()
+                continue
+        if current and line.strip():
+            out[current] = (out.get(current, "") + " " + line.strip()).strip()
+    if not out.get("title"):
+        first = next((l.strip() for l in text.splitlines() if l.strip()), "")
+        out["title"] = first
+        out.setdefault("summary", text[:500])
+    return out
+
+
+def parse_import_file(uploaded) -> list[dict]:
+    """Parse an uploaded CSV/JSON/TXT/DOCX petition file into normalised rows."""
+    name = getattr(uploaded, "name", "").lower()
+    data = uploaded.read()
+    if hasattr(uploaded, "seek"):
+        uploaded.seek(0)
+    raw_rows: list[dict] = []
+    if name.endswith(".json"):
+        import json as _json
+        payload = _json.loads(data.decode("utf-8-sig"))
+        raw_rows = payload.get("petitions", payload) if isinstance(payload, dict) else payload
+    elif name.endswith(".csv"):
+        import csv, io
+        text = data.decode("utf-8-sig", errors="replace")
+        raw_rows = list(csv.DictReader(io.StringIO(text)))
+    elif name.endswith(".docx"):
+        raw_rows = [_labelled_text(_docx_text(data))]
+    else:  # txt and anything else: labelled text
+        raw_rows = [_labelled_text(data.decode("utf-8-sig", errors="replace"))]
+    return [_map_row(r) if isinstance(r, dict) else {} for r in raw_rows]
+
+
+def validate_import_row(row: dict) -> list[str]:
+    errors = []
+    for field in ("title", "summary", "the_ask", "target_authority"):
+        if not str(row.get(field, "")).strip():
+            errors.append(f"missing {field}")
+    goal = row.get("goal_count")
+    if goal not in (None, ""):
+        try:
+            int(goal)
+        except (TypeError, ValueError):
+            errors.append("goal_count must be a number")
+    return errors
+
+
+def import_petitions(rows: list[dict]) -> dict:
+    from django.utils.text import slugify
+    created, skipped, seen_slugs = [], [], set()
+    for i, row in enumerate(rows, start=1):
+        errors = validate_import_row(row)
+        if errors:
+            skipped.append({"row": i, "errors": errors})
+            continue
+        base = slugify(str(row.get("slug") or row["title"]))[:220] or f"petition-{i}"
+        slug, n = base, 2
+        while slug in seen_slugs or Petition.objects.filter(slug=slug).exists():
+            slug = f"{base}-{n}"[:220]
+            n += 1
+        seen_slugs.add(slug)
+        petition = Petition.objects.create(
+            title=str(row["title"])[:220], slug=slug, summary=str(row["summary"]),
+            the_ask=str(row["the_ask"]), target_authority=str(row["target_authority"])[:200],
+            body=str(row.get("body", "")), goal_count=int(row.get("goal_count") or 1000),
+            status=Petition.Status.DRAFT)
+        created.append({"slug": petition.slug, "title": petition.title})
+    return {"created": created, "skipped": skipped}

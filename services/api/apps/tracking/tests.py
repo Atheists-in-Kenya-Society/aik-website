@@ -46,3 +46,26 @@ class TrackingTests(TestCase):
         ev = TrackingEvent.objects.create(visitor_id="v", session_id="s", event_type="page_view")
         TrackingEvent.objects.filter(id=ev.id).update(created_at=timezone.now() - timedelta(days=400))
         self.assertEqual(services.purge_old_events(days=365), 1)
+
+
+class VisitSemanticsTests(TestCase):
+    def setUp(self):
+        self.factory = RequestFactory()
+        self.client = APIClient()
+
+    def test_one_visit_per_session_and_device(self):
+        req = self.factory.post("/", {}, REMOTE_ADDR="1.2.3.4", HTTP_USER_AGENT="Mobile Safari")
+        events = [
+            {"visitor_id": "dev1", "device_id": "dev1", "session_id": "s1", "event_type": "page_view", "path": "/"},
+            {"visitor_id": "dev1", "device_id": "dev1", "session_id": "s1", "event_type": "page_view", "path": "/donate"},
+            {"visitor_id": "dev1", "device_id": "dev1", "session_id": "s1", "event_type": "form_abandon",
+             "path": "/donate", "metadata": {"form": "donate", "reason": "closed_tab", "password": "should-not-store"}},
+        ]
+        out = services.ingest(events, req)
+        self.assertEqual(out["accepted"], 3)
+        stats = services.visitor_stats(days=7)
+        self.assertEqual(stats["visits"], 1)
+        self.assertEqual(stats["unique_devices"], 1)
+        stored = TrackingEvent.objects.get(event_type="form_abandon")
+        self.assertNotIn("password", stored.metadata)
+        self.assertEqual(stored.metadata.get("reason"), "closed_tab")

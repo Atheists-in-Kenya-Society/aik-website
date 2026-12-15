@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import Admin from "./pages/Admin";
+import ArticleDetail from "./pages/ArticleDetail";
 import Contact from "./pages/Contact";
 import Donate from "./pages/Donate";
 import Events from "./pages/Events";
@@ -17,7 +18,7 @@ import { getConsent, setConsent, trackPageView } from "./tracking/tracker";
 
 export type Page =
   | "home" | "join" | "donate" | "events" | "petitions" | "media"
-  | "resources" | "team" | "news" | "shop" | "contact" | "portal" | "admin";
+  | "resources" | "team" | "news" | "article" | "shop" | "contact" | "portal" | "admin";
 
 /** Real URL paths (served by nginx SPA fallback). Staff portal = /staff. */
 const PATHS: Record<Page, string> = {
@@ -30,6 +31,7 @@ const PATHS: Record<Page, string> = {
   resources: "/resources",
   team: "/team",
   news: "/news",
+  article: "/news",
   shop: "/shop",
   contact: "/contact",
   portal: "/portal",
@@ -52,6 +54,7 @@ const NAV: { id: Page; label: string }[] = [
 
 function pageFromPath(pathname: string): Page {
   const clean = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
+  if (clean.startsWith("/news/")) return "article";
   const found = (Object.entries(PATHS) as [Page, string][]).find(
     ([, path]) => path !== "/" && clean === path,
   );
@@ -108,6 +111,7 @@ export default function App() {
       {page === "resources" && <Resources />}
       {page === "team" && <Team />}
       {page === "news" && <News />}
+      {page === "article" && <ArticleDetail />}
       {page === "shop" && <Shop />}
       {page === "contact" && <Contact />}
       {page === "portal" && <Portal />}

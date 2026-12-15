@@ -98,3 +98,77 @@ class ArticleUploadTests(TestCase):
         self.assertIsNotNone(r.json()["published_at"])
         slugs = [a["slug"] for a in self.client.get("/api/content/articles/").json()["results"]]
         self.assertIn("draft-story", slugs)
+
+
+class CmsAndInboxTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        self.staff = get_user_model().objects.create_superuser("cmsboss", "c@x.co.ke", "password12345")
+        self.editor = APIClient(); self.editor.force_authenticate(user=self.staff)
+
+    def test_public_cms_page_hides_drafts(self):
+        from .models import HeroSlide, PageSection
+        HeroSlide.objects.create(page_key="home", title="Welcome", sort_order=1)
+        PageSection.objects.create(page_key="home", section_key="story", heading="Story", body="Hi", is_draft=False)
+        PageSection.objects.create(page_key="home", section_key="secret", heading="Secret", body="Draft", is_draft=True)
+        r = self.client.get("/api/content/pages/home/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(len(r.json()["hero_slides"]), 1)
+        keys = [s["section_key"] for s in r.json()["sections"]]
+        self.assertIn("story", keys)
+        self.assertNotIn("secret", keys)
+
+    def test_enquiry_reply_and_mailbox_access(self):
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.models import Group
+        from .models import Enquiry
+        eq = Enquiry.objects.create(type="contact", name="Visitor", email="v@x.co.ke",
+                                    subject="Question", message="Hello", mailbox="finance")
+        editor = get_user_model().objects.create_user("ed", "e@x.co.ke", "password12345")
+        editor.is_staff = True
+        g, _ = Group.objects.get_or_create(name="Content Editor")
+        editor.groups.add(g); editor.save()
+        c = APIClient(); c.force_authenticate(user=editor)
+        denied = c.post(f"/api/content/enquiries/{eq.id}/reply/", {"body": "Hi"}, format="json")
+        self.assertIn(denied.status_code, (403, 404))  # finance mailbox not in editor scope
+        ok = self.editor.post(f"/api/content/enquiries/{eq.id}/reply/",
+                              {"body": "Thanks for writing — here is the answer."}, format="json")
+        self.assertEqual(ok.status_code, 201, ok.content)
+        eq.refresh_from_db()
+        self.assertEqual(eq.status, "replied")
+        self.assertEqual(eq.thread_messages.count(), 1)
+
+    def test_canned_response_crud(self):
+        r = self.editor.post("/api/content/canned-responses/",
+                             {"title": "Membership thanks", "category": "membership",
+                              "subject": "Welcome to AIK", "body": "Asante {{name}}!"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+
+
+class ArticleDetailEngagementTests(TestCase):
+    def setUp(self):
+        self.article = Article.objects.create(
+            title="Slug story", slug="slug-story", category="blog", body="<p>Hello <strong>world</strong></p>",
+            body_html="<p>Hello <strong>world</strong></p>", is_published=True,
+            published_at=timezone.now(), theme_color="navy")
+
+    def test_detail_by_slug_and_counts(self):
+        r = self.client.get("/api/content/articles/slug-story/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["like_count"], 0)
+
+    def test_like_toggle_and_comment_thread(self):
+        r = self.client.post("/api/content/articles/slug-story/like/", {"visitor_id": "dev-1"}, format="json")
+        self.assertEqual(r.json(), {"liked": True, "count": 1})
+        r2 = self.client.post("/api/content/articles/slug-story/like/", {"visitor_id": "dev-1"}, format="json")
+        self.assertEqual(r2.json()["liked"], False)
+        c = self.client.post("/api/content/articles/slug-story/comments/",
+                             {"author_name": "Reader", "body": "Great piece"}, format="json")
+        self.assertEqual(c.status_code, 201, c.content)
+        listed = self.client.get("/api/content/articles/slug-story/comments/")
+        self.assertEqual(len(listed.json()), 1)
+        self.assertEqual(listed.json()[0]["author_name"], "Reader")
+
+    def test_draft_detail_hidden_from_public(self):
+        Article.objects.create(title="Draft", slug="hidden-draft", body="x", category="blog")
+        self.assertEqual(self.client.get("/api/content/articles/hidden-draft/").status_code, 404)

@@ -27,6 +27,7 @@ export interface ApiEvent {
   is_template?: boolean;
   next_occurrence_at?: string | null;
   current_tracking_id?: string;
+  media_items?: { id: number; kind: string; title: string; file_url: string | null; external_url: string }[];
   waitlisted_count?: number;
   spots_left?: number | null;
 }
@@ -35,11 +36,15 @@ export interface Article {
   id: number;
   title: string;
   slug: string;
+  subtitle?: string;
   body: string;
+  body_html?: string;
   category: string;
   author: string;
   is_published: boolean;
   published_at: string | null;
+  like_count?: number;
+  comment_count?: number;
   cover_image?: string | null;
   attachment?: string | null;
   author_bio?: string;
@@ -92,6 +97,10 @@ export interface ShopProduct {
   price_ksh: number;
   stock: number;
   image_url: string;
+  category_name?: string;
+  avg_rating?: number | null;
+  review_count?: number;
+  images?: { id: number; file: string | null; external_url: string }[];
 }
 
 export interface ResourceItem {
@@ -133,6 +142,7 @@ export interface AnalyticsDashboard {
     paid_last_30d_ksh: number;
     period_days: number;
     pending: number;
+    by_purpose_paid_ksh?: Record<string, number>;
     membership_funnel: { initiated: number; paid: number; conversion_pct: number };
     donation_funnel: { initiated: number; paid: number; conversion_pct: number };
   };
@@ -141,13 +151,15 @@ export interface AnalyticsDashboard {
     total_attendees: number;
     checked_in: number;
   };
-  content: { subscribers_confirmed: number; enquiries_new: number };
+  content: { subscribers_confirmed: number; enquiries_new: number; articles_total?: number; articles_drafts?: number; articles_by_category?: Record<string, number> };
   shop: { orders_paid: number };
   finance?: {
     funds: { slug: string; title: string; raised_ksh: number; spent_ksh: number; progress_pct: number | null }[];
     expenses_verified_ksh: number;
     expenses_pending_verification: number;
     pledges_new: number;
+    expenses_by_category_ksh?: Record<string, number>;
+    pledges_by_kind?: Record<string, number>;
   };
   visitors?: VisitorStats;
   petitions?: { live: number; total_signatures: number; active: unknown[] };

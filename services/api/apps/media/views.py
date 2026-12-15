@@ -1,6 +1,7 @@
 """Media library API: public catalogue (member-gated items hidden from
 anonymous users), play tracking, staff upload/link management."""
 from rest_framework import permissions, viewsets
+from rest_framework.views import APIView
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
@@ -50,4 +51,31 @@ class MediaItemViewSet(viewsets.ModelViewSet):
             "embed_url": item.embed_url or None,
             "external_url": item.external_url or None,
             "file_url": item.file.url if item.file else None,
+        })
+
+
+class CloudinarySignatureView(APIView):
+    """Staff: signed-upload parameters for direct-to-Cloudinary browser uploads
+    (with progress). Falls back gracefully when Cloudinary is not configured."""
+
+    permission_classes = [MediaWrite]
+
+    def post(self, request):
+        import hashlib, time
+        from django.conf import settings
+        if not (settings.CLOUDINARY_CLOUD_NAME and settings.CLOUDINARY_API_KEY and settings.CLOUDINARY_API_SECRET):
+            return Response({"configured": False,
+                             "message": "Cloudinary is not configured — uploads will use local storage."}, status=503)
+        timestamp = int(time.time())
+        folder = getattr(settings, "CLOUDINARY_UPLOAD_FOLDER", "aik")
+        to_sign = f"folder={folder}&timestamp={timestamp}{settings.CLOUDINARY_API_SECRET}"
+        signature = hashlib.sha1(to_sign.encode()).hexdigest()
+        return Response({
+            "configured": True,
+            "cloud_name": settings.CLOUDINARY_CLOUD_NAME,
+            "api_key": settings.CLOUDINARY_API_KEY,
+            "timestamp": timestamp,
+            "signature": signature,
+            "folder": folder,
+            "upload_url": f"https://api.cloudinary.com/v1_1/{settings.CLOUDINARY_CLOUD_NAME}/auto/upload",
         })

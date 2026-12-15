@@ -29,6 +29,8 @@ INSTALLED_APPS = [
     "apps.tracking",
     "apps.petitions",
     "apps.media",
+    "apps.chat",
+    "channels",
 ]
 
 MIDDLEWARE = [
@@ -43,6 +45,15 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {"hosts": [os.environ.get("REDIS_URL", "redis://redis:6379/0")]},
+    } if os.environ.get("REDIS_URL") or os.environ.get("DB_ENGINE") == "postgres" else {
+        "BACKEND": "channels.layers.InMemoryChannelLayer",
+    },
+}
 TEMPLATES = [{
     "BACKEND": "django.template.backends.django.DjangoTemplates",
     "DIRS": [], "APP_DIRS": True,
@@ -79,13 +90,13 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticatedOrReadOnly"],
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.TokenAuthentication",
+        "apps.core.authentication.MandatorySetupTokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
         "rest_framework.authentication.BasicAuthentication",
     ],
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
-    "PAGE_SIZE": 50,
-    "DEFAULT_THROTTLE_RATES": {"anon": "100/hour", "public_write": "20/min", "tracking": "600/min", "staff_auth": "10/min"},
+    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardResultsSetPagination",
+    "PAGE_SIZE": 15,
+    "DEFAULT_THROTTLE_RATES": {"anon": "100/hour", "public_write": "60/min", "tracking": "600/min", "staff_auth": "10/min"},
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
@@ -161,3 +172,9 @@ GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
 GOOGLE_REDIRECT_URI = os.environ.get(
     "GOOGLE_REDIRECT_URI", "http://localhost:8000/api/auth/google/callback/")
 GOOGLE_STAFF_AUTO_CREATE = os.environ.get("GOOGLE_STAFF_AUTO_CREATE", "0") == "1"
+
+CLOUDINARY_CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME", "")
+CLOUDINARY_API_KEY = os.environ.get("CLOUDINARY_API_KEY", "")
+CLOUDINARY_API_SECRET = os.environ.get("CLOUDINARY_API_SECRET", "")
+CLOUDINARY_UPLOAD_FOLDER = os.environ.get("CLOUDINARY_UPLOAD_FOLDER", "aik")
+IMAP_HOST = os.environ.get("IMAP_HOST", "")

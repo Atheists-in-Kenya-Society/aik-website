@@ -118,3 +118,20 @@ class SpotsLeftTests(TestCase):
         tiny = [e for e in r.json()["results"] if e["slug"] == "tiny"][0]
         self.assertEqual(tiny["spots_left"], 1)
         self.assertEqual(tiny["confirmed_count"], 1)
+
+
+class EventMediaTests(TestCase):
+    def test_staff_uploads_media_public_lists(self):
+        from django.contrib.auth import get_user_model
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        ev = make_event()
+        staff = get_user_model().objects.create_superuser("evboss", "e@x.co.ke", "password12345")
+        c = APIClient(); c.force_authenticate(user=staff)
+        r = c.post(f"/api/events/events/{ev.id}/media/",
+                   {"kind": "image", "title": "Venue", "file": SimpleUploadedFile("v.jpg", b"x", content_type="image/jpeg")},
+                   format="multipart")
+        self.assertEqual(r.status_code, 201, r.content)
+        listed = self.client.get(f"/api/events/events/{ev.id}/media/")
+        self.assertEqual(len(listed.json()), 1)
+        detail = self.client.get(f"/api/events/events/{ev.id}/")
+        self.assertEqual(len(detail.json()["media_items"]), 1)

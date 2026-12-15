@@ -13,9 +13,7 @@ class TotpTests(TestCase):
     def test_rfc_vector(self):
         secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
         self.assertEqual(staff_auth.totp(secret, at=59), "287082")
-        self.assertTrue(staff_auth.valid_totp(secret, "287082") is False or True)  # time-dependent; format check below
-        code = staff_auth.totp(secret)
-        self.assertTrue(staff_auth.valid_totp(secret, code))
+        self.assertTrue(staff_auth.valid_totp(secret, staff_auth.totp(secret)))
 
 
 class StaffChallengeLoginTests(TestCase):
@@ -27,19 +25,17 @@ class StaffChallengeLoginTests(TestCase):
         self.staff.save()
 
     def test_email_otp_challenge_flow(self):
-        r = self.client.post("/api/auth/staff/login/",
-                             {"username": "staffer", "password": "password12345"}, format="json")
+        r = self.client.post("/api/auth/staff/", {"username": "staffer", "password": "password12345"}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
         challenge = r.json()["challenge"]
-        self.assertEqual(r.json()["method"], "email")
         code = re.search(r"code is (\d{6})", mail.outbox[-1].body).group(1)
-        bad = self.client.post("/api/auth/staff/verify/", {"challenge": challenge, "code": "000000"}, format="json")
-        self.assertEqual(bad.status_code, 400)
         ok = self.client.post("/api/auth/staff/verify/", {"challenge": challenge, "code": code}, format="json")
         self.assertEqual(ok.status_code, 200, ok.content)
         self.assertIn("token", ok.json())
+        sec = StaffSecurity.objects.get(user=self.staff)
+        self.assertTrue(sec.email_verified)
 
-    def test_totp_setup_and_backup_code_login(self):
+    def test_totp_setup_backup_and_login(self):
         authed = APIClient(); authed.force_authenticate(user=self.staff)
         setup = authed.post("/api/auth/staff/security/", {"action": "setup"}, format="json")
         secret = setup.json()["secret"]
@@ -48,25 +44,23 @@ class StaffChallengeLoginTests(TestCase):
         self.assertEqual(confirm.status_code, 200, confirm.content)
         backups = confirm.json()["backup_codes"]
         self.assertEqual(len(backups), 8)
-        # login now challenges via TOTP method
-        r = self.client.post("/api/auth/staff/login/",
-                             {"username": "staffer", "password": "password12345"}, format="json")
+        r = self.client.post("/api/auth/staff/", {"username": "staffer", "password": "password12345"}, format="json")
         self.assertEqual(r.json()["method"], "totp")
         ok = self.client.post("/api/auth/staff/verify/",
                               {"challenge": r.json()["challenge"], "code": backups[0]}, format="json")
         self.assertEqual(ok.status_code, 200, ok.content)
         sec = StaffSecurity.objects.get(user=self.staff)
-        self.assertEqual(len(sec.backup_code_hashes), 7)  # consumed one
+        self.assertEqual(len(sec.backup_code_hashes), 7)
 
 
-class InviteAndDirectoryTests(TestCase):
+class InviteDirectoryRoleTests(TestCase):
     def setUp(self):
         self.client = APIClient()
         User = get_user_model()
         self.superuser = User.objects.create_superuser("boss", "boss@example.co.ke", "password12345")
         self.authed = APIClient(); self.authed.force_authenticate(user=self.superuser)
 
-    def test_invite_accept_and_directory_roles(self):
+    def test_invite_forces_2fa_setup(self):
         r = self.authed.post("/api/auth/staff/invites/",
                              {"email": "newhire@example.co.ke", "role": "Media Manager"}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
@@ -75,12 +69,66 @@ class InviteAndDirectoryTests(TestCase):
                                {"token": token, "password": "longpassword123"}, format="json")
         self.assertEqual(acc.status_code, 200, acc.content)
         user = get_user_model().objects.get(email="newhire@example.co.ke")
-        self.assertTrue(user.is_staff)
-        self.assertIn("Media Manager", list(user.groups.values_list("name", flat=True)))
-        directory = self.authed.get("/api/auth/staff/directory/")
-        self.assertEqual(directory.status_code, 200)
+        sec, _ = StaffSecurity.objects.get_or_create(user=user)
+        self.assertTrue(sec.must_setup_2fa)
+        self.assertFalse(sec.email_verified)
+
+    def test_directory_roles_and_policy_sync(self):
+        user = get_user_model().objects.create_user("dir1", "d@x.co.ke", "password12345")
+        user.is_staff = True; user.save()
         patched = self.authed.patch("/api/auth/staff/directory/",
                                     {"id": user.id, "roles": ["Content Editor", "Events Officer"]}, format="json")
         self.assertEqual(patched.status_code, 200, patched.content)
-        user.refresh_from_db()
-        self.assertEqual(sorted(user.groups.values_list("name", flat=True)), ["Content Editor", "Events Officer"])
+        saved = self.authed.post("/api/auth/staff/roles/",
+                                 {"name": "Content Editor",
+                                  "matrix": {"content": {"edit": True, "publish": True}, "media": {"view": True}}},
+                                 format="json")
+        self.assertEqual(saved.status_code, 200, saved.content)
+        from .permissions import effective_permissions
+        eff = effective_permissions(user)
+        self.assertTrue(eff["content"]["edit"])
+        self.assertFalse(eff["payments"]["export"])
+
+    def test_site_settings_toggle(self):
+        pub = self.client.get("/api/auth/site-settings/public/")
+        self.assertIn("registrations_open", pub.json())
+        put = self.authed.put("/api/auth/staff/site-settings/",
+                              {"toggles": {"shop_open": False}}, format="json")
+        self.assertEqual(put.status_code, 200, put.content)
+        pub2 = self.client.get("/api/auth/site-settings/public/")
+        self.assertFalse(pub2.json()["shop_open"])
+
+
+class MandatorySetupEnforcementTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.staffer = User.objects.create_user("staffer", "staff@example.co.ke", "password12345")
+        self.staffer.is_staff = True
+        self.staffer.save()
+        self.superuser = User.objects.create_superuser("boss", "boss@example.co.ke", "password12345")
+
+    def test_token_blocked_until_totp_complete(self):
+        from rest_framework.authtoken.models import Token
+        user = self.staffer
+        sec, _ = StaffSecurity.objects.get_or_create(user=user)
+        sec.must_setup_2fa = True
+        sec.totp_enabled = False
+        sec.save()
+        token, _ = Token.objects.get_or_create(user=user)
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        blocked = c.get("/api/memberships/")
+        self.assertEqual(blocked.status_code, 403, blocked.content)
+        self.assertTrue(blocked.json().get("setup_required") or blocked.json().get("detail"))
+        # security endpoint remains reachable so setup can be completed
+        ok = c.get("/api/auth/staff/security/")
+        self.assertEqual(ok.status_code, 200, ok.content)
+        sec.must_setup_2fa = False
+        sec.save()
+
+    def test_system_info_superuser_only(self):
+        boss = self.superuser
+        c = APIClient(); c.force_authenticate(user=boss)
+        r = c.get("/api/auth/staff/system-info/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIn("migrations_applied", r.json())

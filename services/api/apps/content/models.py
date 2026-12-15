@@ -12,7 +12,9 @@ class Article(TimeStampedModel):
 
     title = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True)
+    subtitle = models.CharField(max_length=300, blank=True, help_text="Standfirst shown under the title (Substack-style)")
     body = models.TextField()
+    body_html = models.TextField(blank=True, help_text="Sanitised TipTap HTML (preferred render path)")
     category = models.CharField(max_length=80, blank=True, db_index=True)
     author = models.CharField(max_length=120, blank=True)
     is_published = models.BooleanField(default=False, db_index=True)
@@ -83,7 +85,12 @@ class Enquiry(TimeStampedModel):
     subject = models.CharField(max_length=190, blank=True)
     message = models.TextField(blank=True)
     extra = models.JSONField(default=dict, blank=True)
-    status = models.CharField(max_length=10, choices=Status.choices, default=Status.NEW, db_index=True)
+    status = models.CharField(max_length=14, choices=[("new", "New"), ("in_progress", "In progress"),
+                                                      ("replied", "Replied"), ("handled", "Handled")],
+                              default="new", db_index=True)
+    assigned_to = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name="assigned_enquiries")
+    mailbox = models.CharField(max_length=40, default="general", db_index=True)
 
 
 class InboundEmail(TimeStampedModel):
@@ -93,7 +100,12 @@ class InboundEmail(TimeStampedModel):
     subject = models.CharField(max_length=255, blank=True)
     body = models.TextField(blank=True)
     received_at = models.DateTimeField(db_index=True)
-    status = models.CharField(max_length=10, choices=Enquiry.Status.choices, default=Enquiry.Status.NEW, db_index=True)
+    status = models.CharField(max_length=14, choices=[("new", "New"), ("in_progress", "In progress"),
+                                                      ("replied", "Replied"), ("handled", "Handled")],
+                              default="new", db_index=True)
+    assigned_to = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name="assigned_inbound_emails")
+    mailbox = models.CharField(max_length=40, default="general", db_index=True)
 
 
 class Resource(TimeStampedModel):
@@ -130,3 +142,78 @@ class LegalCase(TimeStampedModel):
 
     def __str__(self):  # pragma: no cover - trivial
         return self.title
+
+
+class HeroSlide(TimeStampedModel):
+    """Homepage hero carousel slide — editable text/media/CTA in the portal."""
+
+    page_key = models.CharField(max_length=40, default="home", db_index=True)
+    eyebrow = models.CharField(max_length=120, blank=True)
+    title = models.CharField(max_length=255)
+    text = models.TextField(blank=True)
+    image_url = models.URLField(blank=True)
+    video_url = models.URLField(blank=True, help_text="Background video (mp4) or embed URL")
+    cta_label = models.CharField(max_length=80, blank=True)
+    cta_url = models.URLField(blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True, db_index=True)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+
+
+class PageSection(TimeStampedModel):
+    """Editable content block on a public page (philosophy, story, FAQ…)."""
+
+    page_key = models.CharField(max_length=40, db_index=True)
+    section_key = models.CharField(max_length=80, db_index=True)
+    heading = models.CharField(max_length=255, blank=True)
+    body = models.TextField(blank=True, help_text="Markdown (headings, lists, **bold**, links)")
+    image_url = models.URLField(blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True, db_index=True)
+    is_draft = models.BooleanField(default=False, help_text="Drafts are editable in the portal but hidden publicly")
+
+    class Meta:
+        ordering = ["page_key", "sort_order", "id"]
+        unique_together = [("page_key", "section_key")]
+
+
+class EnquiryMessage(TimeStampedModel):
+    """A reply/note in an enquiry or inbound-email thread."""
+
+    enquiry = models.ForeignKey("Enquiry", null=True, blank=True, on_delete=models.CASCADE, related_name="thread_messages")
+    inbound_email = models.ForeignKey("InboundEmail", null=True, blank=True, on_delete=models.CASCADE, related_name="thread_messages")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    body = models.TextField()
+    channel = models.CharField(max_length=12, default="email", choices=[("email", "Email reply"), ("sms", "SMS reply"), ("internal", "Internal note")])
+    sent_to = models.CharField(max_length=320, blank=True)
+
+
+class CannedResponse(TimeStampedModel):
+    """Saved reply templates staff pick from in the portal inbox."""
+
+    title = models.CharField(max_length=160, unique=True)
+    category = models.CharField(max_length=80, blank=True, db_index=True)
+    mailbox = models.CharField(max_length=40, default="general", db_index=True)
+    subject = models.CharField(max_length=255, blank=True)
+    body = models.TextField()
+    is_active = models.BooleanField(default=True, db_index=True)
+
+
+class ArticleLike(TimeStampedModel):
+    article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name="likes")
+    visitor_key = models.CharField(max_length=80, db_index=True, help_text="Stable per-device ID from the tracker (no raw identity)")
+
+    class Meta:
+        unique_together = [("article", "visitor_key")]
+
+
+class ArticleComment(TimeStampedModel):
+    article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name="comments")
+    author_name = models.CharField(max_length=120)
+    email = models.EmailField(blank=True)
+    body = models.TextField()
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.CASCADE, related_name="replies")
+    author_user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    is_published = models.BooleanField(default=True, db_index=True)

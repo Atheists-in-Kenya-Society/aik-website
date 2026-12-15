@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 echo "== build =="
 docker compose build api web
 
-echo "== backend tests (59 expected, sqlite in-container) =="
+echo "== backend tests (80 expected, sqlite in-container) =="
 docker compose run --rm -e DB_ENGINE=sqlite --no-deps api python manage.py test
 
 echo "== boot stack =="
@@ -35,4 +35,7 @@ check "media items"       "http://localhost:5173/api/media/items/"     "count"
 check "web title"         "http://localhost:5173/"                   "Atheists In Kenya Society"
 check "staff portal path" "http://localhost:5173/staff"              "Atheists In Kenya Society"
 check "team path"         "http://localhost:5173/team"               "Atheists In Kenya Society"
+check "cms home"          "http://localhost:5173/api/content/pages/home/" "hero_slides"
+check "article detail ui" "http://localhost:5173/news"               "Atheists In Kenya Society"
+check "article slug route" "http://localhost:5173/news/smoke-editor-article" "Atheists In Kenya Society"
 echo "== ALL CHECKS PASSED =="

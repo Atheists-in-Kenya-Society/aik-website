@@ -6,8 +6,12 @@ from django.db import models
 
 
 class TrackingEvent(TimeStampedModel):
-    visitor_id = models.CharField(max_length=64, db_index=True, help_text="Anonymous first-party ID (post-consent)")
+    visitor_id = models.CharField(max_length=64, db_index=True, help_text="Per-device visitor ID (post-consent)")
     session_id = models.CharField(max_length=64, db_index=True)
+    device_id = models.CharField(max_length=64, blank=True, db_index=True,
+                                 help_text="Stable per-device ID — the unit for unique-device counting")
+    is_visit_start = models.BooleanField(default=False, db_index=True,
+                                         help_text="True on the first event of a session (= one visit)")
     event_type = models.CharField(max_length=60, db_index=True,
                                   help_text="page_view, cta_click, join_submit, donate_paid, petition_sign, media_play, …")
     path = models.CharField(max_length=300, blank=True, db_index=True)

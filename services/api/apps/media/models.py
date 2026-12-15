@@ -39,6 +39,8 @@ class MediaItem(TimeStampedModel):
     embed_url = models.URLField(blank=True, help_text="Embed player URL when different from external_url")
     file = models.FileField(upload_to="media-library/", blank=True,
                             help_text="AIK-owned uploads (hybrid hosting)")
+    cloudinary_public_id = models.CharField(max_length=200, blank=True)
+    cloudinary_url = models.URLField(blank=True)
     image_url = models.URLField(blank=True)
     transcript = models.TextField(blank=True)
     duration_minutes = models.PositiveIntegerField(null=True, blank=True)

@@ -25,3 +25,17 @@ class ProviderStatusTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("sms_available", r.json())
         self.assertIn(APIClient().get("/api/notifications/providers/").status_code, (401, 403))
+
+
+class TemplateAndStatsTests(TestCase):
+    def test_template_render_and_stats(self):
+        from .models import NotificationTemplate
+        NotificationTemplate.objects.create(key="welcome", name="Welcome", channel="email",
+                                            subject="Karibu {{name}}", body="Hello {{name}}, welcome to AIK.")
+        n = services.queue_email("a@b.co.ke", template_key="welcome", context={"name": "Jane"})
+        self.assertEqual(n.subject, "Karibu Jane")
+        self.assertIn("Hello Jane", n.body)
+        self.assertEqual(n.template_key, "welcome")
+        stats = services.notification_stats(days=7)
+        self.assertEqual(stats["total"], Notification.objects.count())
+        self.assertIn("email", stats["by_channel"])

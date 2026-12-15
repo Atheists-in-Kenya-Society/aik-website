@@ -2,6 +2,7 @@
 (double opt-in), contact/volunteer enquiries, FoRB/legal resource library,
 media kit, and the RSS feed."""
 from rest_framework import permissions, status, viewsets
+from rest_framework.decorators import action
 from django.conf import settings
 from django.utils import timezone
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -14,8 +15,11 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from . import services
-from .models import Article, Enquiry, InboundEmail, Subscriber
-from .serializers import ArticleSerializer, EnquirySerializer, InboundEmailSerializer, SubscriberSerializer, SubscribeSerializer
+from .models import (Article, ArticleComment, ArticleLike, CannedResponse, Enquiry, HeroSlide,
+                       InboundEmail, PageSection, Subscriber)
+from .serializers import (ArticleCommentSerializer, ArticleSerializer, CannedResponseSerializer, EnquiryMessageSerializer,
+                          EnquirySerializer, HeroSlideSerializer, InboundEmailSerializer,
+                          PageSectionSerializer, SubscriberSerializer, SubscribeSerializer)
 
 
 class PublicWriteThrottle(AnonRateThrottle):
@@ -24,6 +28,54 @@ class PublicWriteThrottle(AnonRateThrottle):
 
 class ArticleViewSet(viewsets.ModelViewSet):
     serializer_class = ArticleSerializer
+    lookup_value_regex = r"[^/]+"
+
+    def get_object(self):
+        """Articles are addressable by slug (public URLs) or numeric id (staff editor)."""
+        from django.shortcuts import get_object_or_404
+        slug_or_pk = self.kwargs.get("pk", "")
+        qs = self.get_queryset().filter(slug=slug_or_pk) if not str(slug_or_pk).isdigit() else self.get_queryset()
+        obj = qs.filter(slug=slug_or_pk).first() if not str(slug_or_pk).isdigit() else None
+        if obj is None and str(slug_or_pk).isdigit():
+            obj = get_object_or_404(self.get_queryset(), pk=slug_or_pk)
+        if obj is None:
+            obj = get_object_or_404(self.get_queryset(), slug=slug_or_pk)
+        self.check_object_permissions(self.request, obj)
+        return obj
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.AllowAny], throttle_classes=[])
+    def like(self, request, pk=None):
+        """Toggle a like from a device: {visitor_id} -> {liked, count}."""
+        article = self.get_object()
+        visitor = str(request.data.get("visitor_id", "")).strip()[:80]
+        if not visitor:
+            return Response({"message": "visitor_id is required."}, status=400)
+        existing = ArticleLike.objects.filter(article=article, visitor_key=visitor).first()
+        if existing:
+            existing.delete()
+            return Response({"liked": False, "count": article.likes.count()})
+        ArticleLike.objects.create(article=article, visitor_key=visitor)
+        return Response({"liked": True, "count": article.likes.count()}, status=201)
+
+    @action(detail=True, methods=["get", "post"], permission_classes=[permissions.AllowAny], throttle_classes=[])
+    def comments(self, request, pk=None):
+        """Public comments (published, threaded 1 level) + create with honeypot."""
+        article = self.get_object()
+        if request.method == "GET":
+            qs = article.comments.filter(is_published=True, parent__isnull=True).order_by("created_at")
+            return Response(ArticleCommentSerializer(qs, many=True, context={"request": request}).data)
+        if request.data.get("website"):
+            return Response({"success": True}, status=202)
+        name = str(request.data.get("author_name", "")).strip()
+        body = str(request.data.get("body", "")).strip()
+        if len(name) < 2 or len(body) < 2:
+            return Response({"message": "Name and comment are required."}, status=422)
+        parent_id = request.data.get("parent") or None
+        comment = ArticleComment.objects.create(
+            article=article, author_name=name, email=str(request.data.get("email", ""))[:254],
+            body=body[:2000], parent_id=parent_id,
+            author_user=request.user if request.user and request.user.is_authenticated else None)
+        return Response(ArticleCommentSerializer(comment, context={"request": request}).data, status=201)
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     permission_classes = [StaffWriteOrReadOnly]
     filterset_fields = ["category", "is_published"]
@@ -104,11 +156,33 @@ class SubscriberListView(viewsets.ReadOnlyModelViewSet):
     filterset_fields = ["status"]
 
 
-class EnquiryListView(viewsets.ReadOnlyModelViewSet):
-    queryset = Enquiry.objects.order_by("-id")
+class EnquiryListView(viewsets.ModelViewSet):
+    """Staff inbox: website enquiries with replies, assignment and mailbox routing."""
+
+    http_method_names = ["get", "patch", "post", "head", "options"]
     serializer_class = EnquirySerializer
     permission_classes = [permissions.IsAdminUser]
-    filterset_fields = ["type", "status"]
+    filterset_fields = ["type", "status", "mailbox", "assigned_to"]
+
+    def get_queryset(self):
+        allowed = services.mailboxes_allowed(self.request.user)
+        return Enquiry.objects.filter(mailbox__in=allowed).order_by("-id")
+
+    def perform_update(self, serializer):
+        obj = serializer.save()
+        if obj.mailbox not in services.mailboxes_allowed(self.request.user):
+            pass  # assignment handled in `reply` guard; PATCH follows queryset scope
+
+    @action(detail=True, methods=["post"])
+    def reply(self, request, pk=None):
+        enquiry = self.get_object()
+        if enquiry.mailbox not in services.mailboxes_allowed(request.user):
+            return Response({"message": "Your role cannot access this mailbox."}, status=403)
+        msg = services.send_enquiry_reply(
+            enquiry=enquiry, body=str(request.data.get("body", "")),
+            author=request.user, channel=str(request.data.get("channel", "email")),
+            subject=str(request.data.get("subject", "")))
+        return Response(EnquiryMessageSerializer(msg).data, status=201)
 
 
 class InboundEmailViewSet(viewsets.ModelViewSet):
@@ -118,14 +192,40 @@ class InboundEmailViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAdminUser]
     filterset_fields = ["status"]
 
+    def get_queryset(self):
+        allowed = services.mailboxes_allowed(self.request.user)
+        return InboundEmail.objects.filter(mailbox__in=allowed).order_by("-received_at")
+
     def partial_update(self, request, *args, **kwargs):
         row = self.get_object()
+        updates = {}
         new_status = request.data.get("status")
-        if new_status not in ("new", "handled"):
-            return Response({"message": "Status must be new or handled."}, status=400)
-        row.status = new_status
-        row.save(update_fields=["status", "updated_at"])
+        if new_status is not None:
+            if new_status not in ("new", "in_progress", "replied", "handled"):
+                return Response({"message": "Invalid status."}, status=400)
+            row.status = new_status
+            updates["status"] = new_status
+        if "assigned_to" in request.data:
+            row.assigned_to_id = request.data["assigned_to"] or None
+            updates["assigned_to"] = row.assigned_to
+        if "mailbox" in request.data:
+            row.mailbox = str(request.data["mailbox"])
+            updates["mailbox"] = row.mailbox
+        if updates:
+            updates["updated_at"] = timezone.now()
+            row.save(update_fields=list(updates.keys()))
         return Response(InboundEmailSerializer(row).data)
+
+    @action(detail=True, methods=["post"])
+    def reply(self, request, pk=None):
+        mail = self.get_object()
+        if mail.mailbox not in services.mailboxes_allowed(request.user):
+            return Response({"message": "Your role cannot access this mailbox."}, status=403)
+        msg = services.send_enquiry_reply(
+            inbound_email=mail, body=str(request.data.get("body", "")),
+            author=request.user, channel=str(request.data.get("channel", "email")),
+            subject=str(request.data.get("subject", "")))
+        return Response(EnquiryMessageSerializer(msg).data, status=201)
 
 
 class InboundEmailWebhook(APIView):
@@ -224,3 +324,65 @@ class FeedView(APIView):
                + "".join(items) +
                "</channel></rss>")
         return HttpResponse(xml, content_type="application/rss+xml")
+
+
+class HeroSlideViewSet(viewsets.ModelViewSet):
+    """Homepage (and per-page) hero carousel slides — editable in the portal."""
+
+    serializer_class = HeroSlideSerializer
+    permission_classes = [StaffWriteOrReadOnly]
+    filterset_fields = ["page_key", "is_active"]
+
+    def get_queryset(self):
+        qs = HeroSlide.objects.order_by("page_key", "sort_order", "id")
+        if self.request.user and self.request.user.is_authenticated:
+            return qs
+        return qs.filter(is_active=True)
+
+
+class PageSectionViewSet(viewsets.ModelViewSet):
+    serializer_class = PageSectionSerializer
+    permission_classes = [StaffWriteOrReadOnly]
+    filterset_fields = ["page_key", "is_active", "is_draft"]
+
+    def get_queryset(self):
+        qs = PageSection.objects.order_by("page_key", "sort_order", "id")
+        if self.request.user and self.request.user.is_authenticated:
+            return qs
+        return qs.filter(is_active=True, is_draft=False)
+
+
+class PageContentView(APIView):
+    """Public CMS payload for a page: active hero slides + visible sections."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = []
+
+    def get(self, request, page_key):
+        return Response({
+            "page_key": page_key,
+            "hero_slides": HeroSlideSerializer(
+                HeroSlide.objects.filter(page_key=page_key, is_active=True).order_by("sort_order", "id"),
+                many=True, context={"request": request}).data,
+            "sections": PageSectionSerializer(
+                PageSection.objects.filter(page_key=page_key, is_active=True, is_draft=False)
+                .order_by("sort_order", "id"), many=True, context={"request": request}).data,
+        })
+
+
+class CannedResponseViewSet(viewsets.ModelViewSet):
+    queryset = CannedResponse.objects.order_by("category", "title")
+    serializer_class = CannedResponseSerializer
+    permission_classes = [permissions.IsAdminUser]
+    filterset_fields = ["category", "mailbox", "is_active"]
+
+
+class ArticleCommentAdminViewSet(viewsets.ModelViewSet):
+    """Staff moderation for article comments."""
+
+    queryset = ArticleComment.objects.select_related("article").order_by("-id")
+    serializer_class = ArticleCommentSerializer
+    permission_classes = [permissions.IsAdminUser]
+    filterset_fields = ["article", "is_published"]
+    http_method_names = ["get", "patch", "delete", "head", "options"]

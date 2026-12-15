@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { api } from "../api/client";
 import { pollMessage, usePaymentPoll } from "../hooks/usePaymentPoll";
-import { track } from "../tracking/tracker";
+import { track, useFormAbandon } from "../tracking/tracker";
 
 interface JoinForm {
   full_name: string;
@@ -24,6 +24,7 @@ export default function Join() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const poll = usePaymentPoll();
+  useFormAbandon("join", String(step));
   const [form, setForm] = useState<JoinForm>({
     full_name: "",
     county: "",
@@ -46,6 +47,7 @@ export default function Join() {
       return setError("Email and phone are required.");
     setBusy(true);
     try {
+      track("form_step", { form: "join", step: String(step + 1) });
       const res = await api.saveMembershipDraft({ ...form, step, draft_id: draftId });
       setDraftId(res.draft_id);
       setStep(Math.min(4, step + 1));
@@ -65,6 +67,7 @@ export default function Join() {
       const res = await api.applyMembership({ ...form, draft_id: draftId });
       poll.start(res.checkout_id);
     } catch (err) {
+      track("form_error", { form: "join", step: String(step), reason: navigator.onLine ? "submit_failed" : "network_offline" });
       setError(err instanceof Error ? err.message : "Could not start payment.");
     } finally {
       setBusy(false);

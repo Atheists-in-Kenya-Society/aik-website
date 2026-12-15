@@ -4,15 +4,17 @@ from django.conf import settings
 from django.http import HttpResponse
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import services
-from .models import Attendee, Event
-from .serializers import AttendeeSerializer, EventSerializer
+from .models import Attendee, Event, EventMedia
+from .serializers import AttendeeSerializer, EventMediaSerializer, EventSerializer
 
 
 class EventViewSet(viewsets.ModelViewSet):
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
     serializer_class = EventSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     filterset_fields = ["slug"]
@@ -27,6 +29,22 @@ class EventViewSet(viewsets.ModelViewSet):
     def calendar(self, request, pk=None):
         event = self.get_object()
         return HttpResponse(services.event_ics(event), content_type="text/calendar")
+
+    @action(detail=True, methods=["get", "post", "delete"], url_path=r"media(?:/(?P<media_id>[0-9]+))?")
+    def media(self, request, pk=None, media_id=None):
+        """Gallery media for an event: list publicly; staff upload/link/remove."""
+        event = self.get_object()
+        if request.method == "GET":
+            return Response(EventMediaSerializer(event.media_items.all(), many=True, context={"request": request}).data)
+        if not (request.user and request.user.is_staff):
+            return Response({"message": "Staff only."}, status=403)
+        if request.method == "DELETE":
+            deleted, _ = event.media_items.filter(id=media_id).delete()
+            return Response({"success": bool(deleted)})
+        serializer = EventMediaSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(event=event)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 class AttendeeViewSet(viewsets.ReadOnlyModelViewSet):

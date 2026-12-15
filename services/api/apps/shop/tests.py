@@ -58,3 +58,51 @@ class OrderLookupTests(TestCase):
         self.assertEqual(ok.json()["status"], "pending_payment")
         bad = self.client.get(f"/api/shop/orders/{order.reference}/", {"phone": "0700000000"})
         self.assertEqual(bad.status_code, 404)
+
+
+class AdvancedShopTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.mug = Product.objects.create(name="Mug", slug="mug", price_ksh=500, stock=10)
+        self.tee = Product.objects.create(name="Tee", slug="tee", price_ksh=1200, stock=5)
+
+    def test_discount_and_bundle_checkout(self):
+        from unittest.mock import patch
+        from .models import Bundle, BundleItem, Discount
+        Discount.objects.create(code="WELCOME10", kind="percent", value=10)
+        bundle = Bundle.objects.create(name="Starter pack", slug="starter-pack")
+        BundleItem.objects.create(bundle=bundle, product=self.mug, quantity=1)
+        BundleItem.objects.create(bundle=bundle, product=self.tee, quantity=1)
+        with patch("apps.payments.services.get_client", return_value=FakeDaraja("ws_CO_B1")):
+            r = self.client.post("/api/shop/checkout/",
+                                 {"bundle": bundle.id, "quantity": 1, "discount_code": "WELCOME10",
+                                  "phone": "0712345678", "email": "b@x.co.ke"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["amount_ksh"], 1530)  # (500+1200) -10%
+        self.assertEqual(r.json()["discount_amount_ksh"], 170)
+
+    def test_discount_min_spend_rejected(self):
+        from .models import Discount
+        Discount.objects.create(code="BIG", kind="fixed", value=100, min_spend_ksh=5000)
+        r = self.client.post("/api/shop/checkout/",
+                             {"product": self.mug.id, "discount_code": "BIG", "phone": "0712345678"}, format="json")
+        self.assertEqual(r.status_code, 422)
+
+    def test_review_verified_and_order_notify(self):
+        from django.contrib.auth import get_user_model
+        from apps.notifications.models import Notification
+        from .models import Order
+        order = Order.objects.create(product=self.mug, quantity=1, amount_ksh=500,
+                                     phone="254712345678", email="buyer@x.co.ke", status=Order.Status.PAID)
+        r = self.client.post("/api/shop/reviews/",
+                             {"product": self.mug.id, "author_name": "Buyer", "rating": 5,
+                              "comment": "Great mug", "email": "buyer@x.co.ke"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertTrue(r.json()["is_verified_purchase"])
+        staff = get_user_model().objects.create_superuser("shopboss", "s@x.co.ke", "password12345")
+        c = APIClient(); c.force_authenticate(user=staff)
+        c.patch(f"/api/shop/orders/{order.id}/",
+                {"status": "shipped", "shipment_carrier": "CourierCo", "shipment_tracking_code": "TRK99"}, format="json")
+        notified = c.post(f"/api/shop/orders/{order.id}/notify/", {"message": "On its way!"}, format="json")
+        self.assertEqual(notified.status_code, 200)
+        self.assertTrue(Notification.objects.filter(related_ref=f"order:{order.reference}").exists())

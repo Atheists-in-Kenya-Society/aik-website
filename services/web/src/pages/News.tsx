@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
-import { track } from "../tracking/tracker";
-import ArticleBody from "../components/ArticleBody";
+import { stripBodyText } from "../components/ArticleBody";
 import type { Article } from "../api/types";
+import { track } from "../tracking/tracker";
 
 const TOPICS = ["statements", "events", "legal", "blog", "petitions", "media", "fundraising"] as const;
 
@@ -12,9 +12,9 @@ export default function News() {
   const [email, setEmail] = useState("");
   const [topics, setTopics] = useState<string[]>(["blog", "events"]);
   const [smsOptIn, setSmsOptIn] = useState(false);
+  const [showOptions, setShowOptions] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [expanded, setExpanded] = useState<number | null>(null);
 
   useEffect(() => {
     api
@@ -39,56 +39,80 @@ export default function News() {
   return (
     <main>
       <h1>News, statements &amp; weekly blog</h1>
-      <form onSubmit={subscribe} className="form-card">
-        <h2>Get notified of new posts</h2>
-        <label>
-          Email *
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </label>
-        <fieldset>
-          <legend>Topics</legend>
-          {TOPICS.map((t) => (
-            <label className="check" key={t}>
-              <input
-                type="checkbox"
-                checked={topics.includes(t)}
-                onChange={(e) =>
-                  setTopics(e.target.checked ? [...topics, t] : topics.filter((x) => x !== t))
-                }
-              />
-              {t}
+
+      <form onSubmit={subscribe} className="subscribe-widget form-card">
+        <div>
+          <strong>Get AIK updates by email</strong>
+          <p className="muted">Statements, events, petitions and the weekly blog — no spam, unsubscribe anytime.</p>
+        </div>
+        <div className="subscribe-row">
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            placeholder="you@example.com"
+            aria-label="Email address"
+          />
+          <button type="submit" className="btn primary">Subscribe</button>
+          <button
+            type="button"
+            className="btn small"
+            aria-expanded={showOptions}
+            onClick={() => setShowOptions(!showOptions)}
+          >
+            Topics: {topics.length} {showOptions ? "▲" : "▾"}
+          </button>
+        </div>
+        {showOptions && (
+          <div className="subscribe-options">
+            <div className="subscribe-topics">
+              {TOPICS.map((t) => (
+                <label key={t} className="check">
+                  <input
+                    type="checkbox"
+                    checked={topics.includes(t)}
+                    onChange={(e) => setTopics(e.target.checked ? [...topics, t] : topics.filter((x) => x !== t))}
+                  />
+                  {t}
+                </label>
+              ))}
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} />
+              Also send me SMS alerts
             </label>
-          ))}
-        </fieldset>
-        <label className="check">
-          <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} />
-          Also send me SMS alerts
-        </label>
+          </div>
+        )}
         {message && <p className="status">{message}</p>}
         {error && <p className="error">{error}</p>}
-        <button type="submit" className="btn primary">
-          Subscribe
-        </button>
       </form>
 
+      {error && articles.length === 0 && <p className="error">{error}</p>}
       <div className="card-grid">
-        {articles.map((a) => (
-          <article key={a.id}>
-            <p className="muted">
-              {a.category}
-              {a.published_at ? ` · ${new Date(a.published_at).toLocaleDateString()}` : ""}
-            </p>
-            <h2>{a.title}</h2>
-            {expanded === a.id ? (
-              <ArticleBody article={a} />
-            ) : (
-              <p>{a.body.slice(0, 220)}{a.body.length > 220 ? "…" : ""}</p>
-            )}
-            <button type="button" className="linklike" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>
-              {expanded === a.id ? "Show less" : "Read more →"}
-            </button>
-          </article>
-        ))}
+        {articles.map((a) => {
+          const excerpt = stripBodyText(a);
+          const cover = a.cover_image || a.attachment;
+          return (
+            <article key={a.id} className="article-card">
+              <a className="article-card-link" href={`/news/${a.slug}`} aria-label={`Read: ${a.title}`}>
+                {cover && <img src={cover} alt="" className="article-card-img" />}
+                <p className="muted">
+                  {a.category}
+                  {a.published_at ? ` · ${new Date(a.published_at).toLocaleDateString()}` : ""}
+                  {a.author ? ` · ${a.author}` : ""}
+                </p>
+                <h2>{a.title}</h2>
+                {a.subtitle && <p className="article-card-subtitle">{a.subtitle}</p>}
+                <p>{excerpt.slice(0, 190)}{excerpt.length > 190 ? "…" : ""}</p>
+                <p className="article-card-meta">
+                  ♥ {a.like_count ?? 0} likes · {a.comment_count ?? 0} comments
+                </p>
+                <span className="linklike">Read article →</span>
+              </a>
+            </article>
+          );
+        })}
       </div>
       {articles.length === 0 && !error && <p>No published articles yet.</p>}
     </main>

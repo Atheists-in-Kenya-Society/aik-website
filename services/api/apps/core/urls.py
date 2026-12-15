@@ -1,5 +1,7 @@
 from django.urls import path
 
+from .role_views import (MyPermissionsView, PublicSettingsView, RoleListCreateView,
+                         StaffSettingsView, SystemInfoView)
 from .staff_auth import (StaffDirectoryView, StaffInviteAcceptView, StaffInviteView,
                          StaffLoginView, StaffSecurityView, StaffVerifyView)
 
@@ -11,4 +13,9 @@ urlpatterns = [
     path("staff/invites/", StaffInviteView.as_view(), name="staff-invites"),
     path("staff/invites/accept/", StaffInviteAcceptView.as_view(), name="staff-invite-accept"),
     path("staff/directory/", StaffDirectoryView.as_view(), name="staff-directory"),
+    path("staff/my-permissions/", MyPermissionsView.as_view(), name="staff-my-permissions"),
+    path("staff/roles/", RoleListCreateView.as_view(), name="staff-roles"),
+    path("staff/site-settings/", StaffSettingsView.as_view(), name="staff-site-settings"),
+    path("site-settings/public/", PublicSettingsView.as_view(), name="site-settings-public"),
+    path("staff/system-info/", SystemInfoView.as_view(), name="staff-system-info"),
 ]

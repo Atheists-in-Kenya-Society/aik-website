@@ -91,3 +91,37 @@ class AttachmentTests(TestCase):
                                 {"title": "Nope", "kind": "link", "external_url": "https://x.example"},
                                 format="json")
         self.assertIn(anon.status_code, (401, 403))
+
+
+class ImportAndAnalyticsTests(TestCase):
+    def setUp(self):
+        self.petition = Petition.objects.create(
+            title="Base petition", slug="base-petition", summary="S", the_ask="A",
+            target_authority="X", goal_count=100, status=Petition.Status.LIVE)
+
+    def test_csv_import_preview_and_create(self):
+        import io
+        from django.contrib.auth import get_user_model
+        staff = get_user_model().objects.create_superuser("imp", "i@x.co.ke", "password12345")
+        c = APIClient(); c.force_authenticate(user=staff)
+        csv_data = ("Title,Summary,The Ask,Target,Goal\n"
+                    "Clean Water,Clean water for all,Drill boreholes,County Govt,5000\n"
+                    "Broken,,Ask something,X,10\n")
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        up = SimpleUploadedFile("petitions.csv", csv_data.encode(), content_type="text/csv")
+        preview = c.post("/api/petitions/import/?preview=1", {"file": up}, format="multipart")
+        self.assertEqual(preview.status_code, 200, preview.content)
+        self.assertEqual(preview.json()["valid"], 1)
+        up2 = SimpleUploadedFile("petitions.csv", csv_data.encode(), content_type="text/csv")
+        created = c.post("/api/petitions/import/", {"file": up2}, format="multipart")
+        self.assertEqual(created.status_code, 201, created.content)
+        self.assertEqual(len(created.json()["created"]), 1)
+        self.assertEqual(Petition.objects.get(slug="clean-water").status, Petition.Status.DRAFT)
+
+    def test_analytics_endpoint(self):
+        from django.contrib.auth import get_user_model
+        staff = get_user_model().objects.create_superuser("ana", "a@x.co.ke", "password12345")
+        c = APIClient(); c.force_authenticate(user=staff)
+        r = c.get(f"/api/petitions/petitions/{self.petition.slug}/analytics/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(len(r.json()["daily"]["labels"]), 30)

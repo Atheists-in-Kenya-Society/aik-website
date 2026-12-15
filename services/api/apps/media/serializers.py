@@ -9,7 +9,8 @@ class MediaItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = MediaItem
         fields = ["id", "title", "slug", "kind", "origin", "creator", "description",
-                  "external_url", "embed_url", "file", "file_url", "image_url", "transcript",
+                  "external_url", "embed_url", "file", "file_url", "cloudinary_public_id",
+                  "cloudinary_url", "image_url", "transcript",
                   "duration_minutes", "published_date", "series", "topics", "featured",
                   "access", "is_published", "plays_count", "created_at"]
 

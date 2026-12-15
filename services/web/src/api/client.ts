@@ -80,6 +80,29 @@ export const api = {
 
   // Content service
   listArticles: () => request<Paginated<Article>>("/api/content/articles/?is_published=true"),
+  getArticle: (slug: string) => request<Article>(`/api/content/articles/${encodeURIComponent(slug)}/`),
+  likeArticle: (slug: string, visitorId: string) =>
+    request<{ liked: boolean; count: number }>(`/api/content/articles/${encodeURIComponent(slug)}/like/`, {
+      method: "POST", body: JSON.stringify({ visitor_id: visitorId }),
+    }),
+  listComments: (slug: string) =>
+    request<Record<string, unknown>[]>(`/api/content/articles/${encodeURIComponent(slug)}/comments/`),
+  createComment: (slug: string, data: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/content/articles/${encodeURIComponent(slug)}/comments/`, {
+      method: "POST", body: JSON.stringify(data),
+    }),
+  updateComment: (id: number, data: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/content/article-comments/${id}/`, {
+      method: "PATCH", body: JSON.stringify(data),
+    }),
+  deleteComment: (id: number) =>
+    request<Record<string, unknown>>(`/api/content/article-comments/${id}/`, { method: "DELETE" }),
+  listHeroSlides: () => request<Paginated<Record<string, unknown>>>("/api/content/hero-slides/"),
+  listPageSections: () => request<Paginated<Record<string, unknown>>>("/api/content/page-sections/"),
+  updateHeroSlide: (id: number, data: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/content/hero-slides/${id}/`, { method: "PATCH", body: JSON.stringify(data) }),
+  updatePageSection: (id: number, data: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/content/page-sections/${id}/`, { method: "PATCH", body: JSON.stringify(data) }),
   subscribe: (data: Record<string, unknown>) =>
     request<{ success: boolean; message: string }>("/api/content/newsletter/subscribe/", {
       method: "POST",
@@ -279,8 +302,161 @@ adminArticles: () => request<Paginated<Article>>("/api/content/articles/"),
     request<{ labels: string[]; series: Record<string, number[]> }>(`/api/analytics/timeseries/?days=${days}`),
   refreshRecurring: () =>
     request<{ success: boolean }>("/api/events/refresh-recurring/", { method: "POST", body: "{}" }),
+  updateProduct: async (id: number, form: FormData): Promise<Record<string, unknown>> => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/api/shop/products/${id}/`, {
+      method: "PATCH", headers: token ? { Authorization: `Token ${token}` } : {}, body: form,
+    });
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) throw new Error(String(body["detail"] ?? `Update failed (${res.status})`));
+    return body;
+  },
+  uploadProductImage: async (productId: number, form: FormData): Promise<void> => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/api/shop/products/${productId}/images/`, {
+      method: "POST", headers: token ? { Authorization: `Token ${token}` } : {}, body: form,
+    });
+    if (!res.ok) throw new Error(`Image upload failed (${res.status})`);
+  },
+  updateInbound: (id: number, data: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/content/inbound-email/${id}/`, {
+      method: "PATCH", body: JSON.stringify(data),
+    }),
   updateMember: (id: number, data: Record<string, unknown>) =>
     request<{ success: boolean }>(`/api/memberships/${id}/status/`, {
       method: "PATCH", body: JSON.stringify(data),
-    })
+    }),
+// Generic server-paginated fetch (15 rows/page default, modern DataTable)
+  fetchPage: <T>(path: string, page: number, pageSize = 15, search = "") =>
+    request<Paginated<T>>(`${path}${path.includes("?") ? "&" : "?"}page=${page}&page_size=${pageSize}${search ? `&search=${encodeURIComponent(search)}` : ""}`),
+
+  // Shop advanced
+  listCategories: () => request<Paginated<Record<string, unknown>>>("/api/shop/categories/"),
+  createCategory: (data: Record<string, unknown>) =>
+    request<Record<string, unknown>>("/api/shop/categories/", { method: "POST", body: JSON.stringify(data) }),
+  listReviews: (productId?: number) =>
+    request<Paginated<Record<string, unknown>>>(`/api/shop/reviews/${productId ? `?product=${productId}` : ""}`),
+  createReview: (data: Record<string, unknown>) =>
+    request<Record<string, unknown>>("/api/shop/reviews/", { method: "POST", body: JSON.stringify(data) }),
+  updateReview: (id: number, data: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/shop/reviews/${id}/`, { method: "PATCH", body: JSON.stringify(data) }),
+  listDiscounts: () => request<Paginated<Record<string, unknown>>>("/api/shop/discounts/"),
+  createDiscount: (data: Record<string, unknown>) =>
+    request<Record<string, unknown>>("/api/shop/discounts/", { method: "POST", body: JSON.stringify(data) }),
+  listBundles: () => request<Paginated<Record<string, unknown>>>("/api/shop/bundles/"),
+  createBundle: (data: Record<string, unknown>) =>
+    request<Record<string, unknown>>("/api/shop/bundles/", { method: "POST", body: JSON.stringify(data) }),
+  createProduct: async (form: FormData): Promise<Record<string, unknown>> => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/api/shop/products/`, {
+      method: "POST", headers: token ? { Authorization: `Token ${token}` } : {}, body: form,
+    });
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) throw new Error(String(body["detail"] ?? `Create failed (${res.status})`));
+    return body;
+  },
+  updateOrder: (id: number, data: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/shop/orders/${id}/`, { method: "PATCH", body: JSON.stringify(data) }),
+  notifyOrder: (id: number, message: string) =>
+    request<{ success: boolean }>(`/api/shop/orders/${id}/notify/`, { method: "POST", body: JSON.stringify({ message }) }),
+  shopStats: () => request<Record<string, unknown>>("/api/shop/stats/"),
+
+  // Inbox replies & canned responses
+  replyEnquiry: (id: number, data: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/content/enquiries/${id}/reply/`, { method: "POST", body: JSON.stringify(data) }),
+  replyInbound: (id: number, data: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/content/inbound-email/${id}/reply/`, { method: "POST", body: JSON.stringify(data) }),
+  listCanned: () => request<Paginated<Record<string, unknown>>>("/api/content/canned-responses/"),
+  createCanned: (data: Record<string, unknown>) =>
+    request<Record<string, unknown>>("/api/content/canned-responses/", { method: "POST", body: JSON.stringify(data) }),
+  updateEnquiry: (id: number, data: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/content/enquiries/${id}/`, { method: "PATCH", body: JSON.stringify(data) }),
+
+  // Notifications templates & stats
+  listTemplates: () => request<Paginated<Record<string, unknown>>>("/api/notifications/templates/"),
+  createTemplate: (data: Record<string, unknown>) =>
+    request<Record<string, unknown>>("/api/notifications/templates/", { method: "POST", body: JSON.stringify(data) }),
+  testTemplate: (id: number, recipient: string) =>
+    request<{ success: boolean }>(`/api/notifications/templates/${id}/test_send/`, {
+      method: "POST", body: JSON.stringify({ recipient, context: { name: "Tester" } }),
+    }),
+  notificationStats: () => request<Record<string, unknown>>("/api/notifications/stats/"),
+  providerTest: (kind: string, phone = "") =>
+    request<Record<string, unknown>>(`/api/notifications/providers/test/${kind}/`, {
+      method: "POST", body: JSON.stringify({ phone }),
+    }),
+
+  // Roles matrix, settings toggles, CMS pages, petition import/analytics, events media, chat
+  staffRolePolicies: () =>
+    request<{ catalog: Record<string, string[]>; roles: Record<string, unknown>[] }>("/api/auth/staff/roles/"),
+  saveRolePolicy: (data: Record<string, unknown>) =>
+    request<Record<string, unknown>>("/api/auth/staff/roles/", { method: "POST", body: JSON.stringify(data) }),
+  myPermissions: () => request<{ matrix: Record<string, Record<string, boolean>> }>("/api/auth/staff/my-permissions/"),
+  siteToggles: () => request<Record<string, unknown>>("/api/auth/staff/site-settings/"),
+  saveSiteToggles: (toggles: Record<string, boolean>) =>
+    request<Record<string, unknown>>("/api/auth/staff/site-settings/", { method: "PUT", body: JSON.stringify({ toggles }) }),
+  publicSettings: () => request<Record<string, boolean>>("/api/auth/site-settings/public/"),
+  publicPage: (key: string) => request<{ hero_slides: Record<string, unknown>[]; sections: Record<string, unknown>[] }>(`/api/content/pages/${key}/`),
+  createHeroSlide: (data: Record<string, unknown>) =>
+    request<Record<string, unknown>>("/api/content/hero-slides/", { method: "POST", body: JSON.stringify(data) }),
+  createPageSection: (data: Record<string, unknown>) =>
+    request<Record<string, unknown>>("/api/content/page-sections/", { method: "POST", body: JSON.stringify(data) }),
+  importPetitions: async (form: FormData, preview: boolean) => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/api/petitions/import/${preview ? "?preview=1" : ""}`, {
+      method: "POST", headers: token ? { Authorization: `Token ${token}` } : {}, body: form,
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(String((body as Record<string, unknown>)["message"] ?? `Import failed (${res.status})`));
+    return body as Record<string, unknown>;
+  },
+  petitionAnalytics: (slug: string) =>
+    request<Record<string, unknown>>(`/api/petitions/petitions/${encodeURIComponent(slug)}/analytics/`),
+  createEvent: async (form: FormData) => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/api/events/events/`, {
+      method: "POST", headers: token ? { Authorization: `Token ${token}` } : {}, body: form,
+    });
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) throw new Error(String(body["detail"] ?? `Create failed (${res.status})`));
+    return body as Record<string, unknown>;
+  },
+  uploadEventMedia: async (eventId: number, form: FormData) => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/api/events/events/${eventId}/media/`, {
+      method: "POST", headers: token ? { Authorization: `Token ${token}` } : {}, body: form,
+    });
+    if (!res.ok) throw new Error(`Media upload failed (${res.status})`);
+  },
+  cloudinarySignature: () =>
+    request<{ configured: boolean; cloud_name?: string; api_key?: string; timestamp?: number; signature?: string; folder?: string; upload_url?: string }>(
+      "/api/media/cloudinary-signature/", { method: "POST", body: "{}" },
+    ),
+  chatConversations: () => request<{ conversations: Record<string, unknown>[] }>("/api/chat/conversations/"),
+  chatMessages: (conversation: string) =>
+    request<{ results: Record<string, unknown>[] }>(`/api/chat/messages/?conversation=${encodeURIComponent(conversation)}`),
+  chatSend: async (conversation: string, body: string, attachment?: { url?: string; name?: string; file?: File }) => {
+    const token = getToken();
+    if (attachment?.file) {
+      const form = new FormData();
+      form.append("conversation", conversation);
+      form.append("body", body);
+      form.append("file", attachment.file);
+      form.append("attachment_name", attachment.file.name);
+      const res = await fetch(`${API_BASE}/api/chat/messages/`, {
+        method: "POST", headers: token ? { Authorization: `Token ${token}` } : {}, body: form,
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) throw new Error(String(data["message"] ?? `Send failed (${res.status})`));
+      return data;
+    }
+    return request<Record<string, unknown>>("/api/chat/messages/", {
+      method: "POST",
+      body: JSON.stringify({ conversation, body, attachment_url: attachment?.url ?? "", attachment_name: attachment?.name ?? "" }),
+    });
+  },
+  deleteProductImage: (productId: number, imageId: number) =>
+    request<Record<string, unknown>>(`/api/shop/products/${productId}/images/${imageId}/`, { method: "DELETE" }),
+  systemInfo: () => request<Record<string, unknown>>("/api/auth/staff/system-info/"),
+  chatUnread: () => request<{ unread: number }>("/api/chat/unread/")
 };

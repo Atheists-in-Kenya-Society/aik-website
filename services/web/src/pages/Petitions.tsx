@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
 import type { Petition } from "../api/types";
-import { track } from "../tracking/tracker";
+import { track, useFormAbandon } from "../tracking/tracker";
 
 export default function Petitions() {
   const [petitions, setPetitions] = useState<Petition[]>([]);
@@ -77,6 +77,7 @@ function PetitionDetail({ petition, onSigned }: { petition: Petition; onSigned: 
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ count: number; token: string } | null>(null);
   const [withdrawToken, setWithdrawToken] = useState("");
+  useFormAbandon("petition_sign", String(step));
 
   async function requestCode() {
     setError("");
@@ -166,7 +167,7 @@ function PetitionDetail({ petition, onSigned }: { petition: Petition; onSigned: 
         </div>
       )}
 
-      {petition.status === "live" && !done && step < 3 && (
+      {petition.status === "live" && !done && (
         <form onSubmit={sign}>
           <h3>Sign this petition</h3>
           <label>
@@ -196,7 +197,7 @@ function PetitionDetail({ petition, onSigned }: { petition: Petition; onSigned: 
           </label>
 
           <fieldset>
-            <legend>Verify your contact ({step === 1 ? "step 1 of 2" : "step 2 of 2"})</legend>
+            <legend>Verify your contact ({step === 1 ? "step 1 of 3" : "step 2 of 3 — then review"})</legend>
             {step === 1 ? (
               <>
                 <label>
@@ -220,9 +221,27 @@ function PetitionDetail({ petition, onSigned }: { petition: Petition; onSigned: 
 
           {error && <p className="error">{error}</p>}
           {step === 2 && (
-            <button type="submit" className="btn primary" disabled={busy}>
-              Confirm my signature
+            <button type="button" className="btn primary" disabled={busy}
+              onClick={() => {
+                if (!code.trim()) { setError("Enter the 6-digit code first."); return; }
+                setError(""); setStep(3);
+              }}>
+              Review my signature
             </button>
+          )}
+          {step === 3 && (
+            <div className="form-card">
+              <h4>Review before signing</h4>
+              <p><strong>{fullName}</strong> · ID ••••{idNumber.slice(-4)}</p>
+              <p>{phone}{email ? ` · ${email}` : ""}{county ? ` · ${county}` : ""}</p>
+              <p className="muted">Signing: <strong>{petition.title}</strong></p>
+              <div className="cta-row">
+                <button type="button" className="btn" onClick={() => setStep(2)}>Back</button>
+                <button type="submit" className="btn primary" disabled={busy}>
+                  {busy ? "Signing…" : "Confirm my signature"}
+                </button>
+              </div>
+            </div>
           )}
         </form>
       )}

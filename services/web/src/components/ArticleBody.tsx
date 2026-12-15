@@ -29,13 +29,32 @@ const FONTS: Record<string, string> = {
 };
 const SCALES: Record<string, string> = { s: "0.95rem", m: "1.07rem", l: "1.2rem" };
 
+export function stripBodyText(article: Article): string {
+  const raw = article.body_html || article.body || "";
+  const tmp = document.createElement("div");
+  tmp.innerHTML = raw;
+  let text = (tmp.textContent || raw).replace(/\\n/g, "\n");
+  text = text
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/>\s?/gm, "")
+    .replace(/^[-*]\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text;
+}
+
 export function renderArticleHtml(article: Article): string {
   const numbered = Boolean(article.numbered_sections);
   const fontScale = SCALES[article.font_scale ?? "m"] ?? SCALES.m;
   let sectionNo = 0;
   const parts: string[] = [];
   custom: {
-    const lines = (article.body ?? "").split("\n");
+    const source = (article.body ?? "").includes("\\n") && !(article.body ?? "").includes("\n\n")
+      ? (article.body ?? "").replace(/\\n/g, "\n")
+      : (article.body ?? "");
+    const lines = source.split("\n");
     let i = 0;
     let para: string[] = [];
     const flushPara = () => {
@@ -132,7 +151,11 @@ export default function ArticleBody({ article }: { article: Article }) {
           style={{ width: "100%", borderRadius: 10, marginBottom: "1rem" }}
         />
       ) : null}
-      <div className="ab-rendered" dangerouslySetInnerHTML={{ __html: renderArticleHtml(article) }} />
+      {(article.body_html || (article.body ?? "").trim().startsWith("<")) ? (
+        <div className="ab-rendered" dangerouslySetInnerHTML={{ __html: article.body_html || article.body }} />
+      ) : (
+        <div className="ab-rendered" dangerouslySetInnerHTML={{ __html: renderArticleHtml(article) }} />
+      )}
       {article.appendix && (
         <section className="ab-section">
           <h2>Appendix</h2>

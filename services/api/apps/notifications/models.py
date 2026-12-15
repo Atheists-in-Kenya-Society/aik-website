@@ -22,6 +22,20 @@ class Notification(TimeStampedModel):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.QUEUED, db_index=True)
     provider_ref = models.CharField(max_length=120, blank=True)
     related_ref = models.CharField(max_length=80, blank=True, help_text="e.g. payment reference or ticket code")
+    template_key = models.CharField(max_length=80, blank=True, db_index=True)
+    campaign = models.CharField(max_length=80, blank=True, db_index=True)
 
     def __str__(self):  # pragma: no cover - trivial
         return f"{self.channel} to {self.recipient} [{self.status}]"
+
+
+class NotificationTemplate(TimeStampedModel):
+    """Reusable message templates staff can edit/preview/test from the portal.
+    Placeholders use {{name}} syntax, substituted at send time."""
+
+    key = models.CharField(max_length=80, unique=True, db_index=True)
+    name = models.CharField(max_length=160)
+    channel = models.CharField(max_length=10, choices=Notification.Channel.choices, default=Notification.Channel.EMAIL)
+    subject = models.CharField(max_length=255, blank=True)
+    body = models.TextField()
+    is_active = models.BooleanField(default=True, db_index=True)

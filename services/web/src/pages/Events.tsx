@@ -39,6 +39,7 @@ export default function Events() {
               </p>
             )}
             <p>{ev.description}</p>
+            <EventCarousel items={ev.media_items ?? []} />
             <p className="muted">
               {ev.confirmed_count ?? ev.attendees_count} confirmed
               {ev.capacity > 0 ? ` · ${Math.max(0, ev.capacity - (ev.confirmed_count ?? 0))} spots left` : ""}
@@ -102,5 +103,31 @@ function CancelRsvp() {
       {err && <p className="error">{err}</p>}
       <button type="submit" className="btn">Cancel RSVP</button>
     </form>
+  );
+}
+
+
+function EventCarousel({ items }: { items: { id: number; kind: string; title: string; file_url: string | null; external_url: string }[] }) {
+  const [idx, setIdx] = useState(0);
+  if (!items?.length) return null;
+  const cur = items[Math.min(idx, items.length - 1)];
+  const src = cur.file_url || cur.external_url;
+  return (
+    <div className="event-carousel">
+      {cur.kind === "video" && src ? (
+        <video src={src} controls style={{ width: "100%", borderRadius: 10 }} />
+      ) : src ? (
+        <a href={src} target="_blank" rel="noreferrer">
+          <img src={src} alt={cur.title} style={{ width: "100%", borderRadius: 10, aspectRatio: "16/9", objectFit: "cover" }} />
+        </a>
+      ) : null}
+      {items.length > 1 && (
+        <div className="cta-row" style={{ justifyContent: "center" }}>
+          <button type="button" className="btn small" onClick={() => setIdx((idx - 1 + items.length) % items.length)}>←</button>
+          <span className="muted">{idx + 1} / {items.length}</span>
+          <button type="button" className="btn small" onClick={() => setIdx((idx + 1) % items.length)}>→</button>
+        </div>
+      )}
+    </div>
   );
 }

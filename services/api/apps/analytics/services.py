@@ -5,7 +5,7 @@ from django.conf import settings
 from django.db.models import Count, Sum
 from django.utils import timezone
 
-from apps.content.models import Enquiry, Subscriber
+from apps.content.models import Article, Enquiry, Subscriber
 from apps.events.models import Attendee, Event
 from apps.memberships.models import Member
 from apps.notifications import services as notify
@@ -67,6 +67,12 @@ def dashboard(days: int = 30) -> dict:
         "content": {
             "subscribers_confirmed": Subscriber.objects.filter(status=Subscriber.Status.SUBSCRIBED).count(),
             "enquiries_new": Enquiry.objects.filter(status=Enquiry.Status.NEW).count(),
+            "articles_total": Article.objects.count(),
+            "articles_drafts": Article.objects.filter(is_published=False).count(),
+            "articles_by_category": {
+                c: Article.objects.filter(category=c, is_published=True).count()
+                for c in Article.objects.filter(is_published=True).values_list("category", flat=True).distinct()
+            },
         },
         "shop": {"orders_paid": Order.objects.filter(status__in=["paid", "fulfilled"]).count()},
         "finance": {
@@ -77,6 +83,11 @@ def dashboard(days: int = 30) -> dict:
             "expenses_pending_verification": Expense.objects.filter(status=Expense.Status.DRAFT).count(),
             "pledges_new": Pledge.objects.filter(status=Pledge.Status.NEW).count(),
             "pledges_by_kind": {k: Pledge.objects.filter(kind=k).count() for k in Pledge.Kind.values},
+            "expenses_by_category_ksh": {
+                c: int(Expense.objects.filter(status=Expense.Status.VERIFIED, category=c)
+                       .aggregate(s=Sum("amount_ksh"))["s"] or 0)
+                for c in Expense.objects.filter(status=Expense.Status.VERIFIED)
+                .values_list("category", flat=True).distinct()},
         },
         "visitors": visitor_stats(days=days),
         "petitions": {

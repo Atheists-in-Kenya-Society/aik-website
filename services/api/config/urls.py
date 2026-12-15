@@ -38,4 +38,5 @@ urlpatterns = [
     path("api/tracking/", include("apps.tracking.urls")),
     path("api/petitions/", include("apps.petitions.urls")),
     path("api/media/", include("apps.media.urls")),
+    path("api/chat/", include("apps.chat.urls")),
 ]

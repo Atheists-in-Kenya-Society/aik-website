@@ -13,9 +13,13 @@ services:
       timeout: 3s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+
   api:
     build: ./services/api
     environment:
+      REDIS_URL: redis://redis:6379/0
       DB_ENGINE: postgres
       POSTGRES_DB: aik
       POSTGRES_USER: aik
@@ -35,6 +39,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
     volumes:
       - media_data:/app/media
     ports:

@@ -33,6 +33,10 @@ class StaffSecurity(TimeStampedModel):
     totp_secret = models.CharField(max_length=64, blank=True)
     totp_enabled = models.BooleanField(default=False)
     backup_code_hashes = models.JSONField(default=list, blank=True)
+    email_verified = models.BooleanField(default=False)
+    must_setup_2fa = models.BooleanField(default=False, db_index=True,
+                                         help_text="Forced onboarding: portal stays on Security until TOTP is enabled")
+    setup_completed_at = models.DateTimeField(null=True, blank=True)
 
 
 class StaffChallenge(TimeStampedModel):
@@ -57,3 +61,25 @@ class StaffInvite(TimeStampedModel):
         return self.accepted_at is None and self.expires_at > timezone.now()
 
 
+
+
+class RolePolicy(TimeStampedModel):
+    """Tap-to-select permission matrix for a named staff role.
+    Matrix shape: {"payments": {"view": true, "export": true}, "events": {...}}
+    Synced onto the same-named Django Group's permissions."""
+
+    name = models.CharField(max_length=80, unique=True, db_index=True)
+    description = models.CharField(max_length=255, blank=True)
+    matrix = models.JSONField(default=dict, blank=True)
+
+    def __str__(self):  # pragma: no cover - trivial
+        return self.name
+
+
+class SiteSetting(TimeStampedModel):
+    """DB-backed feature toggles read by the public site (non-secret only)."""
+
+    key = models.CharField(max_length=80, unique=True, db_index=True)
+    value = models.JSONField(default=dict, blank=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name="site_settings_updated")

@@ -57,3 +57,22 @@ class Attendee(TimeStampedModel):
 
     def __str__(self):  # pragma: no cover - trivial
         return f"{self.name} → {self.event.title} ({self.ticket_code})"
+
+
+class EventMedia(TimeStampedModel):
+    """Gallery media for an event: images/videos (uploads or links)."""
+
+    class Kind(models.TextChoices):
+        IMAGE = "image"
+        VIDEO = "video"
+        LINK = "link"
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="media_items")
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.IMAGE)
+    title = models.CharField(max_length=160, blank=True)
+    file = models.FileField(upload_to="events/", blank=True)
+    external_url = models.URLField(blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "id"]

@@ -36,3 +36,71 @@ class HasStaffRole(permissions.BasePermission):
 
 def staff_role(*roles):
     return type(f"HasRole_{'_'.join(r.replace(' ', '') for r in roles)}", (HasStaffRole,), {"roles": roles})
+
+
+# --- Per-service action matrix (tap-to-select role builder) -------------------
+PERMISSION_CATALOG = {
+    "dashboard": ["view"],
+    "visitors": ["view", "export"],
+    "payments": ["view", "export"],
+    "funds": ["view", "create", "edit", "delete"],
+    "expenses": ["view", "create", "edit", "verify", "export"],
+    "pledges": ["view", "create", "edit"],
+    "members": ["view", "create", "edit", "export"],
+    "events": ["view", "create", "edit", "delete"],
+    "petitions": ["view", "create", "edit", "delete", "export"],
+    "media": ["view", "create", "edit", "delete", "upload"],
+    "content": ["view", "create", "edit", "publish", "delete"],
+    "shop": ["view", "create", "edit", "delete"],
+    "orders": ["view", "edit", "notify"],
+    "inbox": ["view", "reply", "assign"],
+    "notifications": ["view", "send", "templates"],
+    "chat": ["view", "send"],
+    "staff": ["view", "invite", "roles"],
+    "security": ["view", "manage"],
+    "settings": ["view", "edit"],
+}
+
+
+def sync_role_policy(policy) -> None:
+    """Compile a RolePolicy matrix onto the same-named Django Group's permissions."""
+    from django.contrib.auth.models import Group, Permission
+    from django.contrib.contenttypes.models import ContentType
+    from .models import RolePolicy
+
+    group, _ = Group.objects.get_or_create(name=policy.name)
+    ct = ContentType.objects.get_for_model(RolePolicy)
+    wanted = set()
+    for service, actions in (policy.matrix or {}).items():
+        for action, enabled in (actions or {}).items():
+            if enabled:
+                perm, _ = Permission.objects.get_or_create(
+                    codename=f"{service}_{action}",
+                    defaults={"name": f"AIK {service} {action}", "content_type": ct})
+                wanted.add(perm.pk)
+    group.permissions.set(wanted)
+
+
+def effective_permissions(user) -> dict:
+    """Union of the user's role-policy matrices (superusers: everything)."""
+    result = {svc: {a: False for a in acts} for svc, acts in PERMISSION_CATALOG.items()}
+    if not user or not user.is_authenticated:
+        return result
+    if user.is_superuser:
+        return {svc: {a: True for a in acts} for svc, acts in PERMISSION_CATALOG.items()}
+    from .models import RolePolicy
+    group_names = set(user.groups.values_list("name", flat=True))
+    if not group_names:
+        # Legacy group-only staff keep broad access via their group names.
+        return {svc: {a: True for a in acts} for svc, acts in PERMISSION_CATALOG.items()}
+    for policy in RolePolicy.objects.filter(name__in=group_names):
+        for svc, actions in (policy.matrix or {}).items():
+            if svc in result:
+                for action, enabled in (actions or {}).items():
+                    if enabled and action in result[svc]:
+                        result[svc][action] = True
+    return result
+
+
+def user_can(user, service: str, action: str) -> bool:
+    return bool(effective_permissions(user).get(service, {}).get(action))

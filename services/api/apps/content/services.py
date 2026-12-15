@@ -72,3 +72,41 @@ def send_weekly_digest(now=None) -> int:
         notify.queue_email(sub.email, "Your AIK weekly digest", body, related_ref=week_ref)
         sent += 1
     return sent
+
+
+MAILBOX_ROLES = {
+    "general": None,  # any staff
+    "hello": ["Content Editor", "Membership Officer", "AIK Super Admin"],
+    "media": ["Media Manager", "Content Editor", "AIK Super Admin"],
+    "finance": ["Treasurer", "AIK Super Admin"],
+}
+
+
+def mailboxes_allowed(user) -> list[str]:
+    from apps.core.permissions import user_has_role
+    if user is None or not user.is_authenticated:
+        return []
+    allowed = []
+    for mailbox, roles in MAILBOX_ROLES.items():
+        if roles is None or user_has_role(user, *roles):
+            allowed.append(mailbox)
+    return allowed
+
+
+def send_enquiry_reply(*, enquiry=None, inbound_email=None, body: str, author, channel="email", subject="") -> object:
+    """Record a thread message and notify the sender (email/SMS channels)."""
+    from .models import EnquiryMessage
+    target = enquiry or inbound_email
+    recipient = (getattr(target, "email", "") or getattr(target, "sender", "") or "") if target else ""
+    message = EnquiryMessage.objects.create(
+        enquiry=enquiry, inbound_email=inbound_email, author=author, body=body,
+        channel=channel, sent_to=recipient if channel in ("email", "sms") else "")
+    if channel == "email" and recipient:
+        subj = subject or f"Re: {getattr(target, 'subject', '') or 'your message to AIK'}"
+        notify.queue_email(recipient, subj, body + "\n", related_ref=f"inquiry-reply:{target.pk}")
+    elif channel == "sms" and getattr(target, "phone", ""):
+        notify.queue_sms(target.phone, body[:300], related_ref=f"inquiry-reply:{target.pk}")
+    if target is not None:
+        target.status = "replied"
+        target.save(update_fields=["status", "updated_at"])
+    return message

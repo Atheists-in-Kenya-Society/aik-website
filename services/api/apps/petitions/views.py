@@ -165,3 +165,59 @@ class SignatureListView(viewsets.ReadOnlyModelViewSet):
 def services_user_is_officer(user) -> bool:
     from apps.core.permissions import user_has_role
     return user_has_role(user, "Petitions Officer", "AIK Super Admin")
+
+
+class ImportPetitionsView(APIView):
+    """Staff: import petitions from CSV/JSON/TXT/DOCX (preview with ?preview=1)."""
+
+    permission_classes = [PetitionOfficerWrite]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        upload = request.FILES.get("file")
+        if upload is None:
+            return Response({"message": "Attach a CSV, JSON, TXT or DOCX file."}, status=400)
+        try:
+            rows = services.parse_import_file(upload)
+        except Exception as exc:
+            return Response({"message": f"Could not parse that file: {exc}"}, status=422)
+        preview = request.query_params.get("preview") == "1" or str(request.data.get("preview", "")).lower() in ("1", "true")
+        if preview:
+            annotated = [{**r, "errors": services.validate_import_row(r)} for r in rows]
+            return Response({"preview": True, "rows": annotated,
+                             "valid": sum(1 for r in annotated if not r["errors"]),
+                             "total": len(annotated)})
+        result = services.import_petitions(rows)
+        audit(request.user, "petitions_imported", f"{len(result['created'])} created")
+        return Response({"success": True, **result}, status=status.HTTP_201_CREATED)
+
+
+class PetitionAnalyticsView(APIView):
+    """Staff: per-petition signature trend + breakdowns for charts."""
+
+    permission_classes = [PetitionOfficerWrite]
+
+    def get(self, request, slug):
+        petition = Petition.objects.filter(slug=slug).first()
+        if petition is None:
+            return Response({"message": "Petition not found."}, status=404)
+        from datetime import timedelta
+        from django.db.models import Count
+        from django.utils import timezone
+        days = 30
+        start = timezone.localdate() - timedelta(days=days - 1)
+        rows = (petition.signatures.filter(status="verified", created_at__date__gte=start)
+                .values("created_at__date").annotate(n=Count("id")).order_by("created_at__date"))
+        by_day = {r["created_at__date"].isoformat(): r["n"] for r in rows}
+        labels = [(start + timedelta(days=i)).isoformat() for i in range(days)]
+        return Response({
+            "petition": petition.slug,
+            "total_verified": petition.live_signature_count,
+            "goal": petition.goal_count,
+            "progress_pct": round(100 * petition.live_signature_count / petition.goal_count, 1) if petition.goal_count else None,
+            "daily": {"labels": labels, "counts": [by_day.get(d, 0) for d in labels]},
+            "by_county": list(petition.signatures.filter(status="verified").exclude(county="")
+                              .values("county").annotate(n=Count("id")).order_by("-n")[:10]),
+            "by_status": {s: petition.signatures.filter(status=s).count()
+                          for s in ("verified", "withdrawn")},
+        })
