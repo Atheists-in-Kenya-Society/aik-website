@@ -65,7 +65,7 @@ class PortalAndStaffTests(TestCase):
 
     def test_register_account_me_and_staff_guards(self):
         r = self.client.post("/api/memberships/register-account/",
-                             {"username": "jane", "password": "secret123",
+                             {"username": "jane", "password": "Tr7!vortex-Atlas-99",
                               "email": "jane@example.co.ke", "full_name": "Jane"}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
         token = r.json()["token"]

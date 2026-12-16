@@ -41,6 +41,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     },
   });
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (res.status === 401 && token) setToken(null);
   if (!res.ok) {
     const message =
       (typeof body["message"] === "string" && (body["message"] as string)) ||
@@ -52,6 +53,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  logout: () =>
+    request<{ success: boolean }>("/api/auth/logout/", { method: "POST" }),
+
   // Memberships service
   saveMembershipDraft: (data: Record<string, unknown>) =>
     request<{ success: boolean; draft_id: number }>("/api/memberships/draft/", {

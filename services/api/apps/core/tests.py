@@ -246,3 +246,54 @@ class ApiDocsLockdownTests(TestCase):
         c = APIClient()
         c.force_authenticate(user=self.staff)
         self.assertEqual(c.get("/api/schema/").status_code, 200)
+
+
+class AuthHardeningTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        User = get_user_model()
+        self.user = User.objects.create_user("hardening", "hard@example.co.ke", "password12345")
+
+    def test_weak_member_password_rejected(self):
+        r = self.client.post("/api/memberships/register-account/",
+                             {"username": "weakling", "email": "w@x.co.ke", "password": "12345678"},
+                             format="json")
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("too weak", r.json()["message"].lower())
+
+    def test_strong_member_password_accepted(self):
+        r = self.client.post("/api/memberships/register-account/",
+                             {"username": "strongling", "email": "s@x.co.ke",
+                              "password": "Tr7!vortex-Atlas-99"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertIn("token", r.json())
+
+    def test_logout_invalidates_token(self):
+        from rest_framework.authtoken.models import Token
+        token, _ = Token.objects.get_or_create(user=self.user)
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        self.assertEqual(c.get("/api/memberships/me/").status_code, 200)
+        out = c.post("/api/auth/logout/", {}, format="json")
+        self.assertEqual(out.status_code, 200, out.content)
+        self.assertIn(c.get("/api/memberships/me/").status_code, (401, 403))
+
+    def test_expired_token_rejected(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from rest_framework.authtoken.models import Token
+        token, _ = Token.objects.get_or_create(user=self.user)
+        Token.objects.filter(pk=token.pk).update(created=timezone.now() - timedelta(days=31))
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        self.assertIn(c.get("/api/memberships/me/").status_code, (401, 403))
+
+    def test_staff_login_throttled(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        statuses = []
+        for _ in range(12):
+            statuses.append(self.client.post(
+                "/api/auth/staff/", {"username": "nope", "password": "nope12345"}, format="json").status_code)
+        self.assertIn(429, statuses, statuses)

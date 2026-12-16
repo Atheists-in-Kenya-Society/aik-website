@@ -506,7 +506,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
             <button className="btn small" onClick={() => void load()}>Refresh data</button>
             <button
               className="btn small"
-              onClick={() => { setToken(null); setLoggedIn(false); }}
+              onClick={() => { void api.logout().catch(() => undefined); setToken(null); setLoggedIn(false); }}
             >
               Sign out
             </button>

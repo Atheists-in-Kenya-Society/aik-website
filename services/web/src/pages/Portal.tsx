@@ -157,7 +157,7 @@ export default function Portal() {
         <h1>Member portal</h1>
         <button
           className="btn small"
-          onClick={() => { setToken(null); setAuthed(false); }}
+          onClick={() => { void api.logout().catch(() => undefined); setToken(null); setAuthed(false); }}
         >
           Sign out
         </button>

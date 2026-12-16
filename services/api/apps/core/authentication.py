@@ -2,6 +2,7 @@
 staff receive a token after email verification, but until TOTP setup is
 completed the token can only call the security/setup endpoints."""
 from django.conf import settings
+from django.utils import timezone
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.exceptions import PermissionDenied
 
@@ -11,6 +12,7 @@ ALLOWED_SUFFIXES = (
     "/api/auth/staff/login/",
     "/api/auth/staff/",
     "/api/auth/token/",
+    "/api/auth/logout/",
     "/api/health/",
     "/api/schema/",
     "/api/docs/",
@@ -23,6 +25,10 @@ class MandatorySetupTokenAuthentication(TokenAuthentication):
         if result is None:
             return None
         user, token = result
+        ttl_days = int(getattr(settings, "AUTH_TOKEN_TTL_DAYS", 30))
+        if token.created and (timezone.now() - token.created).days >= ttl_days:
+            token.delete()
+            return None
         path = request.path or ""
         if path.startswith("/api/") and not any(path.startswith(p) for p in ALLOWED_SUFFIXES):
             from .models import StaffSecurity

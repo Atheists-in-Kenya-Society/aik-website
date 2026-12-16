@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.http import JsonResponse
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
-from rest_framework.authtoken.views import obtain_auth_token
+from apps.core.staff_auth import LogoutView, MemberTokenLoginView
 from rest_framework.permissions import IsAdminUser
 from apps.core import staff_auth
 
@@ -18,7 +18,8 @@ def health(_request):
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/health/", health),
-    path("api/auth/token/", obtain_auth_token, name="api-token"),
+    path("api/auth/token/", MemberTokenLoginView.as_view(), name="api-token"),
+    path("api/auth/logout/", LogoutView.as_view(), name="api-logout"),
     path("api/auth/", include("apps.core.urls")),
     path("api/auth/staff/", staff_auth.StaffLoginView.as_view(), name="staff-login"),
     path("api/auth/staff/verify/", staff_auth.StaffVerifyView.as_view(), name="staff-verify"),

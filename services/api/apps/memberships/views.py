@@ -100,9 +100,18 @@ class RegisterAccountView(APIView):
         username = str(data.get("username", "")).strip()
         password = str(data.get("password", ""))
         email = str(data.get("email", "")).strip()
-        if not username or len(password) < 8 or "@" not in email:
+        if not username or not password or "@" not in email:
             return Response({"success": False,
-                             "message": "Username, password (8+ chars) and a valid email are required."},
+                             "message": "Username, password and a valid email are required."},
+                            status=422)
+        from django.contrib.auth import get_user_model as _gum
+        from django.contrib.auth.password_validation import validate_password as _vp
+        from django.core.exceptions import ValidationError as _PVE
+        try:
+            _vp(password, user=_gum()._meta.model(username=username, email=email))
+        except _PVE as exc:
+            return Response({"success": False,
+                             "message": "Password is too weak: " + " ".join(exc.messages)},
                             status=422)
         try:
             user, _member = services.register_account(

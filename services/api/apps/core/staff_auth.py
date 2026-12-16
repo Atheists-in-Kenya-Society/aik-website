@@ -16,6 +16,10 @@ from django.core.mail import send_mail  # noqa: F401  (fallback import kept for 
 from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.authtoken.models import Token
+from rest_framework.authtoken.views import ObtainAuthToken
+from rest_framework.throttling import ScopedRateThrottle
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as PasswordValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -116,7 +120,8 @@ def complete_challenge(raw, code):
 class StaffLoginView(APIView):
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
-    throttle_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "staff_auth"
 
     def post(self, request):
         if request.data.get("credential"):
@@ -137,7 +142,8 @@ class StaffLoginView(APIView):
 class StaffVerifyView(APIView):
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
-    throttle_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "staff_verify"
 
     def post(self, request):
         result = complete_challenge(str(request.data.get("challenge", "")), str(request.data.get("code", "")))
@@ -222,8 +228,12 @@ class StaffInviteAcceptView(APIView):
         invite = StaffInvite.objects.filter(token_hash=digest(raw), accepted_at__isnull=True,
                                              expires_at__gt=timezone.now()).first()
         password = str(request.data.get("password", ""))
-        if not invite or len(password) < 12:
-            return Response({"message": "Invitation is invalid or expired; use a password of at least 12 characters."}, status=400)
+        if not invite:
+            return Response({"message": "Invitation is invalid or expired."}, status=400)
+        try:
+            validate_password(password)
+        except PasswordValidationError as exc:
+            return Response({"message": "Password is too weak: " + " ".join(exc.messages)}, status=400)
         user = get_user_model().objects.get(email__iexact=invite.email)
         user.set_password(password)
         user.is_active = True
@@ -402,3 +412,23 @@ class RotateTokenView(APIView):
         audit(request.user, "staff_token_rotated")
         return Response({"success": True, "token": token.key,
                          "message": "Signed in on this device with a new token. Other devices must sign in again."})
+
+
+class MemberTokenLoginView(ObtainAuthToken):
+    """Member portal username/password login, rate-limited (10/min per IP)."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+
+class LogoutView(APIView):
+    """Server-side logout: deletes the caller's token so it cannot be reused."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        if isinstance(request.auth, Token):
+            request.auth.delete()
+        return Response({"success": True, "message": "Signed out."})
