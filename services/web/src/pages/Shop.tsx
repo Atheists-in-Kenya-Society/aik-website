@@ -111,7 +111,7 @@ export default function Shop() {
         </button>
       </div>
       {error && <p className="error">{error}</p>}
-      <div className="card-grid">
+      <div className="shop-grid">
         {products.map((p) => {
           const img = p.images?.[0]?.file || p.images?.[0]?.external_url || p.image_url;
           const discounted = p.active_discount_percent
@@ -259,9 +259,9 @@ export default function Shop() {
       {bundles.length > 0 && (
         <>
           <h2>Bundles &amp; packages</h2>
-          <div className="card-grid">
+          <div className="shop-grid">
             {bundles.map((b) => (
-              <article key={String(b.id)}>
+              <article key={String(b.id)} className="product-card bundle-card">
                 {Boolean(b.image_url) && <img src={String(b.image_url)} alt="" style={{ maxWidth: "100%", borderRadius: 8 }} />}
                 <h3>{cell(b.name)}</h3>
                 <p>{cell(b.description)}</p>
