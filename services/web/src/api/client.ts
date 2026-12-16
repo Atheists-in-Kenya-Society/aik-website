@@ -53,6 +53,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  googleSignIn: (credential: string) =>
+    request<{ success: boolean; token: string; username: string; is_new_user: boolean }>("/api/auth/google/", {
+      method: "POST", body: JSON.stringify({ credential }),
+    }),
   logout: () =>
     request<{ success: boolean }>("/api/auth/logout/", { method: "POST" }),
   requestPasswordReset: (email: string) =>

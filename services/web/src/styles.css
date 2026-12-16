@@ -862,3 +862,20 @@ main.wide-page { max-width: 1180px; }
 .chat-attach-audio { display: flex; flex-direction: column; gap: .3rem; margin-top: .4rem; font-size: .85rem; }
 .portal-attach { margin: .5rem 0 0; display: flex; flex-direction: column; gap: .4rem; align-items: flex-start; }
 .portal-attach audio { max-width: 100%; }
+
+/* ==== Password UX + discourse (2026-12) ==== */
+.pw-wrap { display: flex; gap: .4rem; align-items: stretch; margin-top: .35rem; }
+.pw-wrap input { flex: 1; margin-top: 0 !important; }
+.pw-toggle { background: #fff; border: 1px solid #b9c1ca; border-radius: 8px; padding: 0 .6rem; cursor: pointer; font-size: 1rem; }
+.pw-toggle:hover { background: #fff3e0; }
+.pw-strength { list-style: none; padding: 0; margin: .35rem 0 .8rem; font-size: .88rem; }
+.pw-strength li { margin: .15rem 0; }
+.pw-strength li.ok { color: #137333; font-weight: 600; }
+.pw-strength li.todo { color: var(--muted); }
+.auth-divider { display: flex; align-items: center; gap: .8rem; margin: 1rem 0 .6rem; color: var(--muted); font-size: .85rem; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.discourse-lede { max-width: 72ch; font-size: 1.05rem; line-height: 1.7; }
+.discourse-essay { margin: 1.4rem 0; }
+.discourse-essay p, .discourse-essay li { line-height: 1.7; }
+.discourse-essay li { margin: .55rem 0; }
+.refs li { margin: .45rem 0; line-height: 1.65; }

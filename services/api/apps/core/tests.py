@@ -503,3 +503,57 @@ class ProfileAvatarDeactivateTests(TestCase):
         call_command("purge_deactivated_users")
         self.assertFalse(User.objects.filter(username="oldgone").exists())
         self.assertTrue(User.objects.filter(username="freshgone").exists())
+
+
+class GoogleMemberAuthTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.client = APIClient()
+
+    def _payload(self, email="newmember@gmail.com"):
+        return {"email": email, "email_verified": "true", "aud": "x",
+                "given_name": "New", "family_name": "Member"}
+
+    def test_google_creates_account_and_issues_token(self):
+        from unittest import mock
+        User = get_user_model()
+        with mock.patch("apps.core.staff_auth.verify_google_credential",
+                        return_value=self._payload()):
+            r = self.client.post("/api/auth/google/", {"credential": "whatever"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["is_new_user"])
+        self.assertIn("token", r.json())
+        user = User.objects.get(email="newmember@gmail.com")
+        self.assertFalse(user.has_usable_password())
+        self.assertEqual(user.first_name, "New")
+
+    def test_google_signs_in_existing_user(self):
+        from unittest import mock
+        User = get_user_model()
+        existing = User.objects.create_user("existingg", "exist@gmail.com", "password12345")
+        with mock.patch("apps.core.staff_auth.verify_google_credential",
+                        return_value=self._payload("exist@gmail.com")):
+            r = self.client.post("/api/auth/google/", {"credential": "whatever"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(r.json()["is_new_user"])
+        self.assertEqual(User.objects.filter(email="exist@gmail.com").count(), 1)
+        self.assertTrue(existing.check_password("password12345"))
+
+    def test_google_bad_credential_rejected(self):
+        from unittest import mock
+        with mock.patch("apps.core.staff_auth.verify_google_credential", return_value=None):
+            r = self.client.post("/api/auth/google/", {"credential": "bogus"}, format="json")
+        self.assertEqual(r.status_code, 401, r.content)
+
+    def test_google_deactivated_account_blocked(self):
+        from unittest import mock
+        User = get_user_model()
+        user = User.objects.create_user("goneuser", "gone@gmail.com", "password12345")
+        user.is_active = False
+        user.save()
+        with mock.patch("apps.core.staff_auth.verify_google_credential",
+                        return_value=self._payload("gone@gmail.com")):
+            r = self.client.post("/api/auth/google/", {"credential": "whatever"}, format="json")
+        self.assertEqual(r.status_code, 403, r.content)

@@ -41,6 +41,7 @@ check "staff portal path" "http://localhost:5173/staff"              "Atheists I
 check "team path"         "http://localhost:5173/team"               "Atheists In Kenya Society"
 check "cms home"          "http://localhost:5173/api/content/pages/home/" "hero_slides"
 check "why page"          "http://localhost:5173/why"                  "Atheists In Kenya Society"
+check "discourse page"    "http://localhost:5173/discourse"            "Atheists In Kenya Society"
 check "article detail ui" "http://localhost:5173/news"               "Atheists In Kenya Society"
 check "article slug route" "http://localhost:5173/news/smoke-editor-article" "Atheists In Kenya Society"
 echo "== ALL CHECKS PASSED =="

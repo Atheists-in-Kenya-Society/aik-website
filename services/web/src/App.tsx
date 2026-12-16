@@ -8,6 +8,7 @@ import EventDetail from "./pages/EventDetail";
 import ArticleDetail from "./pages/ArticleDetail";
 import CartPage from "./pages/CartPage";
 import Contact from "./pages/Contact";
+import Discourse from "./pages/Discourse";
 import Donate from "./pages/Donate";
 import Events from "./pages/Events";
 import Home from "./pages/Home";
@@ -28,7 +29,7 @@ import { getConsent, setConsent, trackPageView } from "./tracking/tracker";
 export type Page =
   | "home" | "join" | "donate" | "events" | "petitions" | "media"
   | "resources" | "team" | "about" | "news" | "article" | "shop" | "cart" | "contact" | "portal" | "admin"
-  | "eventDetail" | "productDetail" | "mediaDetail" | "petitionDetail" | "why";
+  | "eventDetail" | "productDetail" | "mediaDetail" | "petitionDetail" | "why" | "discourse";
 
 /** Real URL paths (served by nginx SPA fallback). Staff portal = /staff. */
 const PATHS: Record<Page, string> = {
@@ -53,6 +54,7 @@ const PATHS: Record<Page, string> = {
   mediaDetail: "/media",
   petitionDetail: "/petitions",
   why: "/why",
+  discourse: "/discourse",
 };
 
 const NAV: { id: Page; label: string }[] = [
@@ -64,6 +66,7 @@ const NAV: { id: Page; label: string }[] = [
   { id: "resources", label: "Resources" },
   { id: "about", label: "About" },
   { id: "why", label: "Why AIK" },
+  { id: "discourse", label: "Discourse" },
   { id: "team", label: "Team" },
   { id: "news", label: "News & Blog" },
   { id: "shop", label: "Shop" },
@@ -145,6 +148,7 @@ export default function App() {
       {page === "team" && <Team />}
       {page === "about" && <About />}
       {page === "why" && <WhyAik />}
+      {page === "discourse" && <Discourse />}
       {page === "news" && <News />}
       {page === "article" && <ArticleDetail />}
       {page === "eventDetail" && <EventDetail />}

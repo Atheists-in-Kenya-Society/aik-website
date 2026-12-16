@@ -178,6 +178,116 @@ export default function Home({ go }: { go: (p: Page) => void }) {
       </section>
 
       <section>
+        <h2>Why a society of non-believers? The research in one breath</h2>
+        <p>
+          Kenya’s Constitution promises a secular state (Article 8) and freedom of conscience,
+          thought, belief and opinion for <em>every</em> person (Article 32) — rights that are most
+          meaningful for the minority. In a society where the vast majority profess a religion,
+          atheists and the non-religious are easily overlooked by policy, schools, hospitals and
+          media. AIK organises that overlooked minority into a civic voice: defending rights in
+          court, arguing policy on evidence, and offering community to people who have done the
+          questioning and arrived at “no belief” — or “not yet convinced”.
+        </p>
+        <div className="card-grid">
+          <article>
+            <h3>Evidence over authority</h3>
+            <p>
+              Medicine, engineering and public health work because claims must survive testing.
+              AIK extends that discipline to public life: policies justified by evidence, not by
+              scripture, custom or the loudest pulpit.
+            </p>
+          </article>
+          <article>
+            <h3>Questioning protects everyone</h3>
+            <p>
+              The freedom to doubt protects the believer too — today’s majority faith can be
+              tomorrow’s minority. Constitutional FoRB is a shield for all Kenyans, which is why
+              our legal library is open to every reader.
+            </p>
+            <p><a href="/resources">Explore the FoRB library →</a></p>
+          </article>
+          <article>
+            <h3>Community without creed</h3>
+            <p>
+              Leaving religion can mean losing a whole social world. Our meetups, media and
+              mutual support rebuild belonging on shared curiosity instead of shared dogma.
+            </p>
+            <p><a href="/events">Meet us →</a></p>
+          </article>
+        </div>
+      </section>
+
+      <section>
+        <h2>Discourse: power, patriarchy, prosperity — and the narcissism of dogma</h2>
+        <p>
+          Our running argument, developed in full essays with references: religion is a gift to
+          power — it lends politicians sacred legitimacy, sanctifies patriarchy, monetises hope
+          through prosperity preaching, and absolves wrongdoing through automatic forgiveness.
+          Structurally, a belief system that claims the universe flatters it, seals itself against
+          correction and treats criticism as persecution behaves <strong>narcissistically</strong> —
+          and that structure is a liability to wellbeing and development.
+        </p>
+        <div className="card-grid">
+          <article>
+            <h3>The narcissistic mirror</h3>
+            <p>Grandiosity without accountability, unfalsifiability as a shield, offence converted into persecution — why “narcissistic” is a precise description of the system, not an insult at believers.</p>
+            <p><a href="/discourse#narcissism">Read Essay I →</a></p>
+          </article>
+          <article>
+            <h3>Power loves a pulpit</h3>
+            <p>Politics borrowing sanctity, scriptural hierarchy over women, and the economics of “seed-sowing” — how faith is weaponised, and responsibility outsourced.</p>
+            <p><a href="/discourse#power">Read Essay II →</a></p>
+          </article>
+          <article>
+            <h3>Milestones of questioning</h3>
+            <p>From Epicurus and Hume to Russell, Darwin and Kenya’s own Constitution and courtrooms — 2,300 years of one habit: ask how we know.</p>
+            <p><a href="/discourse#milestones">Read Essay III →</a></p>
+          </article>
+          <article>
+            <h3>The liability ledger</h3>
+            <p>Children’s education, health delays, witchcraft-accusation violence and the opportunity cost of tithes — the documented price of unquestioned dogma.</p>
+            <p><a href="/discourse#liability">Read Essay IV →</a></p>
+          </article>
+        </div>
+      </section>
+
+      <section>
+        <h2>Stories from across AIK — a glimpse each</h2>
+        <div className="card-grid">
+          <article>
+            <h3>The registration battle</h3>
+            <p>Registered in February 2016, suspended two months later, vindicated by the High Court in 2019 — and again in 2022. The full legal story, with documents.</p>
+            <p><a href="/about">Our story & constitution →</a></p>
+          </article>
+          <article>
+            <h3>Shakahola & harmful cults</h3>
+            <p>When blind obedience turned lethal in Kilifi in 2023, Kenya debated regulating religious societies. Why questioning is a safeguarding tool, not a luxury.</p>
+            <p><a href="/discourse#power">Power loves a pulpit →</a></p>
+          </article>
+          <article>
+            <h3>Petitions that move policy</h3>
+            <p>From rights campaigns to public accountability — sign, share and track live petitions, each verified and argued in the open.</p>
+            <p><a href="/petitions">See live petitions →</a></p>
+          </article>
+          <article>
+            <h3>Voices in the media library</h3>
+            <p>Books, podcasts, masterclasses and recordings from AIK creators and endorsed thinkers — including the arguments in our Discourse essays.</p>
+            <p><a href="/media">Browse media →</a></p>
+          </article>
+          <article>
+            <h3>Two rooms, every week</h3>
+            <p>The Godless Corner (in person, Nairobi, fortnightly) and Atheist Wednesday (online, weekly) — where these ideas are debated with newcomers welcome.</p>
+            <p><a href="/events">RSVP for the next one →</a></p>
+          </article>
+          <article>
+            <h3>The weekly blog</h3>
+            <p>Statements, essay-length arguments and community reporting — where yesterday’s headlines meet 2,300 years of questioning.</p>
+            <p><a href="/news">Read this week →</a></p>
+          </article>
+        </div>
+      </section>
+
+      <section>
         <h2>Frequently asked questions</h2>
         <details className="faq"><summary>What is atheism?</summary><p>Simply the absence of belief in deities. Nothing more — atheists hold every other view under the sun, and AIK exists to make sure “none” is never a reason for discrimination.</p></details>
         <details className="faq"><summary>Is my membership or donation private?</summary><p>Yes. We never publish member or donor lists. Communications are opt-in, STK receipts go only to you, and sponsorship cases use pseudonyms unless a person explicitly consents otherwise.</p></details>

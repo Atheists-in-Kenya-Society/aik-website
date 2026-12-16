@@ -3,6 +3,13 @@ import { useEffect, useState } from "react";
 import { api, getToken, setToken } from "../api/client";
 import type { AdminPayment, MeResponse } from "../api/types";
 import { pollMessage, usePaymentPoll } from "../hooks/usePaymentPoll";
+import PasswordField, { PasswordStrength } from "../components/PasswordField";
+
+declare global {
+  interface Window {
+    google?: { accounts: { id: { initialize: (options: { client_id: string; callback: (response: { credential: string }) => void }) => void; renderButton: (element: HTMLElement, options: Record<string, unknown>) => void } } };
+  }
+}
 
 type PortalTab = "overview" | "orders" | "notifications" | "new" | "queries";
 
@@ -25,6 +32,8 @@ export default function Portal() {
   const [resetEmail, setResetEmail] = useState("");
   const [resetCode, setResetCode] = useState("");
   const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetConfirmPassword, setResetConfirmPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [resetStep, setResetStep] = useState<1 | 2 | 3>(1);
   const [resetMessage, setResetMessage] = useState("");
   const [error, setError] = useState("");
@@ -82,6 +91,39 @@ export default function Portal() {
     if (tab === "queries") api.meEnquiries().then((r) => setEnquiries(r.results)).catch(() => setEnquiries([]));
   }, [authed, tab]);
 
+  useEffect(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId || authed || mode === "reset") return;
+    const mount = () => {
+      const host = document.getElementById("google-member-signin");
+      if (!host || !window.google) return;
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: ({ credential }) => {
+          void (async () => {
+            setError("");
+            try {
+              const res = await api.googleSignIn(credential);
+              setToken(res.token);
+              setAuthed(true);
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Google sign-in failed.");
+            }
+          })();
+        },
+      });
+      window.google.accounts.id.renderButton(host, { theme: "outline", size: "large", shape: "rectangular", width: 320, text: "continue_with" });
+    };
+    const existing = document.querySelector<HTMLScriptElement>('script[data-google-identity="true"]');
+    if (existing) { existing.addEventListener("load", mount, { once: true }); mount(); return; }
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.dataset.googleIdentity = "true";
+    script.onload = mount;
+    document.head.append(script);
+  }, [authed, mode]);
+
   async function submitAuth(e: React.FormEvent) {
     e.preventDefault();
     setError("");
@@ -89,6 +131,7 @@ export default function Portal() {
       if (mode === "login") {
         await api.login(username, password);
       } else {
+        if (password !== confirmPassword) { setError("Passwords do not match — please re-enter the same password twice."); return; }
         const res = await api.registerAccount({ username, password, email });
         setToken(res.token);
       }
@@ -164,11 +207,12 @@ export default function Portal() {
               <form onSubmit={async (e) => {
                 e.preventDefault();
                 setError("");
+                if (resetNewPassword !== resetConfirmPassword) { setError("Passwords do not match — please enter the same new password twice."); return; }
                 try {
                   const res = await api.confirmPasswordReset(resetEmail.trim(), resetCode.trim(), resetNewPassword);
                   setResetMessage(res.message);
                   setResetStep(3);
-                  setResetCode(""); setResetNewPassword("");
+                  setResetCode(""); setResetNewPassword(""); setResetConfirmPassword("");
                 } catch (err) {
                   setError(err instanceof Error ? err.message : "Could not reset your password.");
                 }
@@ -177,10 +221,26 @@ export default function Portal() {
                   One-time code from your email
                   <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={resetCode} onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ""))} required />
                 </label>
-                <label>
-                  New password (12+ characters)
-                  <input type="password" value={resetNewPassword} onChange={(e) => setResetNewPassword(e.target.value)} required autoComplete="new-password" minLength={12} />
-                </label>
+                <PasswordField
+                  label="New password (12+ characters)"
+                  value={resetNewPassword}
+                  onChange={setResetNewPassword}
+                  required
+                  autoComplete="new-password"
+                  minLength={12}
+                />
+                <PasswordStrength password={resetNewPassword} email={resetEmail} />
+                <PasswordField
+                  label="Confirm new password"
+                  value={resetConfirmPassword}
+                  onChange={setResetConfirmPassword}
+                  required
+                  autoComplete="new-password"
+                  minLength={12}
+                />
+                {resetConfirmPassword && resetNewPassword !== resetConfirmPassword && (
+                  <p className="error">Passwords do not match.</p>
+                )}
                 {resetMessage && <p className="status">{resetMessage}</p>}
                 {error && <p className="error">{error}</p>}
                 <button type="submit" className="btn primary">Set new password</button>

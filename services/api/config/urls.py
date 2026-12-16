@@ -4,6 +4,7 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from apps.core.password_reset import PasswordResetConfirmView, PasswordResetRequestView
 from apps.core.profile_views import AvatarView, DeactivateView, MyProfileView
+from apps.core.staff_auth import GoogleMemberAuthView
 from apps.core.staff_auth import LogoutView, MemberTokenLoginView
 from rest_framework.permissions import IsAdminUser
 from apps.core import staff_auth
@@ -21,6 +22,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/health/", health),
     path("api/auth/token/", MemberTokenLoginView.as_view(), name="api-token"),
+    path("api/auth/google/", GoogleMemberAuthView.as_view(), name="google-member-auth"),
     path("api/auth/logout/", LogoutView.as_view(), name="api-logout"),
     path("api/auth/password-reset/request/", PasswordResetRequestView.as_view(), name="pwd-reset-request"),
     path("api/auth/password-reset/confirm/", PasswordResetConfirmView.as_view(), name="pwd-reset-confirm"),

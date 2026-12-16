@@ -12,6 +12,7 @@ ALLOWED_SUFFIXES = (
     "/api/auth/staff/login/",
     "/api/auth/staff/",
     "/api/auth/token/",
+    "/api/auth/google/",
     "/api/auth/logout/",
     "/api/auth/password-reset/",
     "/api/auth/profile/",

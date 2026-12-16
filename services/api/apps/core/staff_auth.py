@@ -157,9 +157,10 @@ class StaffVerifyView(APIView):
                          "email_verified": bool(sec and sec.email_verified)})
 
 
-def google_staff_user(credential):
+def verify_google_credential(credential):
+    """Verify a Google ID token via tokeninfo; return payload or None."""
     client_id = getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "")
-    if not client_id:
+    if not client_id or not credential:
         return None
     try:
         url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": credential})
@@ -167,9 +168,64 @@ def google_staff_user(credential):
             payload = json.loads(response.read().decode())
         if payload.get("aud") != client_id or payload.get("email_verified") != "true":
             return None
-        return get_user_model().objects.filter(email__iexact=payload.get("email", ""), is_staff=True).first()
+        if not payload.get("email"):
+            return None
+        return payload
     except Exception:
         return None
+
+
+def google_staff_user(credential):
+    payload = verify_google_credential(credential)
+    if payload is None:
+        return None
+    return get_user_model().objects.filter(email__iexact=payload.get("email", ""), is_staff=True).first()
+
+
+class GoogleMemberAuthView(APIView):
+    """Member Google sign-in / registration: find-or-create by verified email."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request):
+        payload = verify_google_credential(str(request.data.get("credential", "")))
+        if payload is None:
+            return Response({"success": False, "message": "Google sign-in could not be verified. Please try again."},
+                            status=status.HTTP_401_UNAUTHORIZED)
+        email = payload["email"].strip().lower()
+        User = get_user_model()
+        user = User.objects.filter(email__iexact=email).first()
+        is_new = False
+        if user is None:
+            base_username = email.split("@")[0][:30] or "member"
+            username = base_username
+            suffix = 2
+            while User.objects.filter(username__iexact=username).exists():
+                username = f"{base_username}{suffix}"
+                suffix += 1
+            user = User.objects.create_user(
+                username=username, email=email,
+                first_name=str(payload.get("given_name", ""))[:150],
+                last_name=str(payload.get("family_name", ""))[:150])
+            user.set_unusable_password()
+            user.save(update_fields=["password", "first_name", "last_name"])
+            is_new = True
+        if not user.is_active:
+            return Response({"success": False,
+                             "message": "This account has been deactivated. Contact AIK staff if you believe this is an error."},
+                            status=status.HTTP_403_FORBIDDEN)
+        try:
+            from apps.memberships import services as member_services
+            member_services.link_member_by_email(user)
+        except Exception:
+            pass
+        token, _ = Token.objects.get_or_create(user=user)
+        audit(user, "google_sign_in", "new account" if is_new else "existing account")
+        return Response({"success": True, "token": token.key, "username": user.username,
+                         "is_new_user": is_new})
 
 
 class IsSuperAdmin(permissions.BasePermission):

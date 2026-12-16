@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import QRCodeSVG from "react-qr-code";
 
 import ArticleEditor from "../components/ArticleEditor";
+import PasswordField, { PasswordStrength } from "../components/PasswordField";
 import { BarList, Donut, LineChart } from "../components/Charts";
 import TotpSetup from "../components/TotpSetup";
 import DataTable from "../components/DataTable";
@@ -145,10 +146,12 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
   const [resetEmail, setResetEmail] = useState("");
   const [resetCode, setResetCode] = useState("");
   const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetConfirm, setResetConfirm] = useState("");
   const [resetStep, setResetStep] = useState<1 | 2 | 3>(1);
   const [resetMessage, setResetMessage] = useState("");
   const [inviteToken, setInviteToken] = useState(() => new URLSearchParams(window.location.search).get("invite") ?? "");
   const [invitePassword, setInvitePassword] = useState("");
+  const [inviteConfirm, setInviteConfirm] = useState("");
   const [staffUsers, setStaffUsers] = useState<Row[]>([]);
   const [staffInvites, setStaffInvites] = useState<Row[]>([]);
   const [inboundEmails, setInboundEmails] = useState<Row[]>([]);
@@ -408,8 +411,11 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
       <main className="narrow staff-auth-page">
         <span className="eyebrow">AIK staff workspace</span><h1>Accept your invitation</h1>
         <p>Create a strong password to activate your staff account. You’ll verify sign-ins with email OTP or an authenticator app.</p>
-        <form className="form-card" onSubmit={(ev) => { ev.preventDefault(); void api.acceptStaffInvite(inviteToken, invitePassword).then(() => { setInviteToken(""); window.history.replaceState({}, "", "/staff"); setNotice("Invitation accepted. Sign in to continue."); }).catch((err) => setError(err instanceof Error ? err.message : "Invitation could not be accepted.")); }}>
-          <label>Password<input type="password" minLength={12} autoComplete="new-password" value={invitePassword} onChange={(ev) => setInvitePassword(ev.target.value)} required /></label>
+        <form className="form-card" onSubmit={(ev) => { ev.preventDefault(); if (invitePassword !== inviteConfirm) { setError("Passwords do not match — please enter the same password twice."); return; } void api.acceptStaffInvite(inviteToken, invitePassword).then(() => { setInviteToken(""); window.history.replaceState({}, "", "/staff"); setNotice("Invitation accepted. Sign in to continue."); }).catch((err) => setError(err instanceof Error ? err.message : "Invitation could not be accepted.")); }}>
+          <PasswordField label="Password" minLength={12} autoComplete="new-password" value={invitePassword} onChange={setInvitePassword} required />
+          <PasswordStrength password={invitePassword} />
+          <PasswordField label="Confirm password" minLength={12} autoComplete="new-password" value={inviteConfirm} onChange={setInviteConfirm} required />
+          {inviteConfirm && invitePassword !== inviteConfirm && <p className="error">Passwords do not match.</p>}
           {error && <p className="error">{error}</p>}{notice && <p className="status">{notice}</p>}
           <button className="btn primary">Activate staff account</button>
         </form>
@@ -449,6 +455,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
             {resetStep === 2 && (
               <form onSubmit={async (ev) => {
                 ev.preventDefault(); setError("");
+                if (resetNewPassword !== resetConfirm) { setError("Passwords do not match — please enter the same new password twice."); return; }
                 try {
                   const res = await api.confirmPasswordReset(resetEmail.trim(), resetCode.trim(), resetNewPassword);
                   setResetMessage(res.message); setResetStep(3);
@@ -456,7 +463,10 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
                 } catch (err) { setError(err instanceof Error ? err.message : "Could not reset your password."); }
               }}>
                 <label>One-time code from your email<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={resetCode} onChange={(ev) => setResetCode(ev.target.value.replace(/\D/g, ""))} required /></label>
-                <label>New password (12+ characters)<input type="password" value={resetNewPassword} onChange={(ev) => setResetNewPassword(ev.target.value)} required autoComplete="new-password" minLength={12} /></label>
+                <PasswordField label="New password (12+ characters)" value={resetNewPassword} onChange={setResetNewPassword} required autoComplete="new-password" minLength={12} />
+                <PasswordStrength password={resetNewPassword} email={resetEmail} />
+                <PasswordField label="Confirm new password" value={resetConfirm} onChange={setResetConfirm} required autoComplete="new-password" minLength={12} />
+                {resetConfirm && resetNewPassword !== resetConfirm && <p className="error">Passwords do not match.</p>}
                 {resetMessage && <p className="status">{resetMessage}</p>}
                 {error && <p className="error">{error}</p>}
                 <button type="submit" className="btn primary">Set new password</button>
@@ -473,7 +483,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
         ) : <>
           <form onSubmit={login} className="form-card">
             <label>Email or username<input value={username} onChange={(ev) => setUsername(ev.target.value)} required autoComplete="username" /></label>
-            <label>Password<input type="password" value={password} onChange={(ev) => setPassword(ev.target.value)} required autoComplete="current-password" /></label>
+            <PasswordField label="Password" value={password} onChange={setPassword} required autoComplete="current-password" />
             {error && <p className="error">{error}</p>}
             <button type="submit" className="btn primary">Continue securely</button>
             <p><button type="button" className="linklike" onClick={() => { setShowReset(true); setError(""); }}>Forgot your password?</button></p>
