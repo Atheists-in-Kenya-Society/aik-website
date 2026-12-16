@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import QRCodeSVG from "react-qr-code";
 
 import ArticleEditor from "../components/ArticleEditor";
 import { BarList, Donut, LineChart } from "../components/Charts";
+import TotpSetup from "../components/TotpSetup";
 import DataTable from "../components/DataTable";
 import MediaUploader from "../components/MediaUploader";
 import Wizard from "../components/Wizard";
@@ -150,6 +152,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
   const [queryTab, setQueryTab] = useState<"website" | "email">("website");
   const [securityState, setSecurityState] = useState<Row | null>(null);
   const [totpSecret, setTotpSecret] = useState("");
+  const [totpUrl, setTotpUrl] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -348,6 +351,9 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
     try {
       const result = await api.staffVerify(challenge, otp);
       setToken(result.token);
+      if ((result as unknown as Row).setup_required) {
+        setSecurityState({ must_setup_2fa: true, totp_enabled: false });
+      }
       setLoggedIn(true);
       setChallenge("");
     } catch (err) { setError(err instanceof Error ? err.message : "That code is invalid or expired."); }
@@ -430,6 +436,18 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
     fund: (k: keyof typeof fundForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setFundForm({ ...fundForm, [k]: e.target.value }),
   };
+
+  if (forcedSetup) {
+    return (
+      <TotpSetup
+        onComplete={() => {
+          setSecurityState((s) => ({ ...(s ?? {}), totp_enabled: true, must_setup_2fa: false }));
+          void load();
+        }}
+        onSignOut={() => { setToken(null); setLoggedIn(false); }}
+      />
+    );
+  }
 
   return (
     <main className="staff-main">
@@ -1609,7 +1627,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
                 <article className="security-card"><span className="security-mark">◈</span><h2>Authenticator app</h2><p>Use a TOTP authenticator (such as Google Authenticator, 1Password or Microsoft Authenticator) as your second factor.</p>
                   <strong className={securityState?.totp_enabled ? "security-enabled" : "security-disabled"}>{securityState?.totp_enabled ? "Two-step verification enabled" : "Not enabled"}</strong>
                   {!securityState?.totp_enabled ? <>
-                    {!totpSecret ? <button className="btn primary" onClick={() => void api.staffSecurity({ action: "setup" }).then((res) => setTotpSecret(String(res.secret))).catch((err) => setError(err.message))}>Set up authenticator</button> : <div className="totp-setup"><p>Enter this key manually in your authenticator app:</p><code>{totpSecret}</code><label>6-digit code<input inputMode="numeric" maxLength={6} value={totpCode} onChange={(ev) => setTotpCode(ev.target.value.replace(/\D/g, ""))} /></label><button className="btn primary" onClick={() => void api.staffSecurity({ action: "confirm", code: totpCode }).then((res) => { setSecurityState(res); setBackupCodes(Array.isArray(res.backup_codes) ? (res.backup_codes as string[]) : []); setTotpSecret(""); setTotpCode(""); }).catch((err) => setError(err.message))}>Verify and enable</button></div>}
+                    {!totpSecret ? <button className="btn primary" onClick={() => void api.staffSecurity({ action: "setup" }).then((res) => { setTotpSecret(String(res.secret)); setTotpUrl(String(res.otpauth_url ?? "")); }).catch((err) => setError(err.message))}>Set up authenticator</button> : <div className="totp-setup"><p>Scan this QR code with your authenticator app:</p>{totpUrl && <div className="totp-qr small"><QRCodeSVG value={totpUrl} size={180} /></div>}<p>Or enter this key manually:</p><code>{totpSecret}</code><label>6-digit code<input inputMode="numeric" maxLength={6} value={totpCode} onChange={(ev) => setTotpCode(ev.target.value.replace(/\D/g, ""))} /></label><button className="btn primary" onClick={() => void api.staffSecurity({ action: "confirm", code: totpCode }).then((res) => { setSecurityState(res); setBackupCodes(Array.isArray(res.backup_codes) ? (res.backup_codes as string[]) : []); setTotpSecret(""); setTotpCode(""); }).catch((err) => setError(err.message))}>Verify and enable</button></div>}
                   </> : <div className="totp-setup"><label>Current authenticator code<input inputMode="numeric" maxLength={6} value={totpCode} onChange={(ev) => setTotpCode(ev.target.value.replace(/\D/g, ""))} /></label><button className="btn" onClick={() => void api.staffSecurity({ action: "disable", code: totpCode }).then((res) => { setSecurityState(res); setTotpCode(""); }).catch((err) => setError(err.message))}>Turn off authenticator</button></div>}
                 </article>
                 {backupCodes.length > 0 && (

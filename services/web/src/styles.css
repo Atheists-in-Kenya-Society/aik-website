@@ -639,3 +639,15 @@ main.wide-page { max-width: 1180px; }
 .ship-step { font-size: .75rem; font-weight: 700; padding: .3rem .6rem; border-radius: 999px; background: #ece7da; color: var(--muted); text-transform: capitalize; }
 .ship-step.done { background: var(--brand-navy); color: #fff; }
 .order-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: .9rem 1.1rem; margin: .7rem 0; }
+
+/* ==== Mandatory TOTP enrollment flow ==== */
+.totp-flow-page { min-height: 100dvh; display: grid; place-items: center; background: linear-gradient(160deg, #f7f2e7, #fff); padding: 1rem; }
+.totp-flow-card { width: min(620px, 100%); }
+.totp-flow-head { display: flex; gap: 1rem; align-items: flex-start; }
+.totp-flow-head h1 { font-size: 1.6rem; margin: .2rem 0; }
+.totp-steps { margin: 1.1rem 0; }
+.totp-qr { display: grid; place-items: center; background: #fff; border: 2px solid var(--brand-navy); border-radius: 16px; padding: 1.2rem; width: fit-content; margin: 1rem auto; }
+.totp-qr.small { padding: .7rem; margin: .6rem 0; }
+.totp-secret { display: block; word-break: break-all; background: #fff8ee; border: 1.5px dashed var(--brand-orange); border-radius: 8px; padding: .6rem; margin: .5rem 0; }
+.totp-code-input { font-size: 1.6rem !important; letter-spacing: .5rem; text-align: center; font-weight: 800; }
+.totp-step details { margin: 1rem 0; }
