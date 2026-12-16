@@ -791,3 +791,9 @@ main.wide-page { max-width: 1180px; }
   .shop-toolbar { top: 56px; }
   .product-tab { padding: .5rem .85rem; font-size: .88rem; }
 }
+.list-page { padding-top: clamp(.6rem, 1.8vw, 1.1rem) !important; }
+/* Content-first list pages: filters stick under the site header */
+.list-page .filter-tabs { position: sticky; top: 58px; z-index: 6; background: #fff; }
+.article-card-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.media-card-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 720px) { .list-page .filter-tabs { top: 92px; } }

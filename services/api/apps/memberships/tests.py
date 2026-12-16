@@ -165,3 +165,50 @@ class RoleTitleTests(TestCase):
         member.refresh_from_db()
         self.assertEqual(member.role_title, "Media Lead")
         self.assertEqual(member.membership_type, "student")
+
+
+class PortalHubTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        self.user = get_user_model().objects.create_user("hub", "hub@example.co.ke", "password12345")
+        self.member = Member.objects.create(
+            user=self.user, member_ref="AIK-2026-HUB1", full_name="Hub User",
+            email="hub@example.co.ke", phone="254712345678", status=Member.Status.ACTIVE)
+        self.authed = APIClient(); self.authed.force_authenticate(user=self.user)
+
+    def test_portal_orders_notifications_activity_enquiries(self):
+        from apps.notifications.models import Notification
+        from apps.shop.models import Order, Product
+        from apps.content.models import Enquiry, Article
+        from django.utils import timezone
+        product = Product.objects.create(name="Cap", slug="cap", price_ksh=700, stock=3)
+        Order.objects.create(product=product, quantity=1, amount_ksh=700, phone="254712345678",
+                             email="hub@example.co.ke", status=Order.Status.SHIPPED,
+                             shipment_tracking_code="TRK-HUB1")
+        Notification.objects.create(channel="email", recipient="hub@example.co.ke",
+                                    subject="Receipt", body="Thanks", status="sent")
+        Article.objects.create(title="Fresh", slug="fresh", body="b", category="blog",
+                               is_published=True, published_at=timezone.now())
+        eq = Enquiry.objects.create(type="contact", name="Hub User", email="hub@example.co.ke",
+                                    subject="Question", message="Hello?")
+        orders = self.authed.get("/api/memberships/me/orders/")
+        self.assertEqual(orders.status_code, 200, orders.content)
+        self.assertEqual(orders.json()["results"][0]["shipment_tracking_code"], "TRK-HUB1")
+        notifs = self.authed.get("/api/memberships/me/notifications/")
+        self.assertEqual(notifs.json()["results"][0]["subject"], "Receipt")
+        activity = self.authed.get("/api/memberships/me/activity/")
+        self.assertEqual(activity.json()["articles"][0]["slug"], "fresh")
+        enqs = self.authed.get("/api/memberships/me/enquiries/")
+        self.assertEqual(enqs.json()["results"][0]["id"], eq.id)
+        reply = self.authed.post(f"/api/memberships/me/enquiries/{eq.id}/reply/",
+                                 {"body": "Following up on my question"}, format="json")
+        self.assertEqual(reply.status_code, 201, reply.content)
+
+    def test_underage_dob_rejected(self):
+        import datetime
+        payload = {"full_name": "Young Person", "email": "young@x.co.ke", "phone": "0712000999",
+                   "membership_type": "individual", "citizen_18_confirmed": True, "terms_accepted": True,
+                   "date_of_birth": str(datetime.date.today().replace(year=datetime.date.today().year - 15)),
+                   "gender": "female"}
+        r = APIClient().post("/api/memberships/apply/", payload, format="json")
+        self.assertEqual(r.status_code, 400, r.content)

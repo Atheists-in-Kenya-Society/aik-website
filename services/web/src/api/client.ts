@@ -159,6 +159,16 @@ export const api = {
     }),
   myReceipts: () =>
     request<{ success: boolean; results: AdminPayment[] }>("/api/memberships/me/receipts/"),
+  meOrders: () => request<{ success: boolean; results: Record<string, unknown>[] }>("/api/memberships/me/orders/"),
+  meNotifications: () => request<{ success: boolean; results: Record<string, unknown>[] }>("/api/memberships/me/notifications/"),
+  meActivity: () => request<Record<string, unknown>>("/api/memberships/me/activity/"),
+  meEnquiries: () => request<{ success: boolean; results: Record<string, unknown>[] }>("/api/memberships/me/enquiries/"),
+  replyMeEnquiry: (id: number, body: string) =>
+    request<{ success: boolean }>(`/api/memberships/me/enquiries/${id}/reply/`, {
+      method: "POST", body: JSON.stringify({ body }),
+    }),
+  trackOrder: (reference: string) =>
+    request<Record<string, unknown>>(`/api/shop/orders/${encodeURIComponent(reference)}/track/`),
   myTickets: () =>
     request<{ success: boolean; results: Record<string, unknown>[] }>("/api/memberships/me/tickets/"),
   renewMembership: () =>

@@ -50,7 +50,6 @@ export default function Shop() {
   const poll = usePaymentPoll();
   useFormAbandon("shop_checkout", "checkout");
   const [cart, setCart] = useState<CartItem[]>(() => loadCart());
-  const [cartOpen, setCartOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [histEmail, setHistEmail] = useState("");
   const [histPhone, setHistPhone] = useState("");
@@ -63,7 +62,6 @@ export default function Shop() {
       saveCart([]);
       setCart([]);
       setPendingCartClear(false);
-      setCartOpen(false);
     }
   }, [poll.state.phase, pendingCartClear]);
 
@@ -118,7 +116,7 @@ export default function Shop() {
   }
 
   return (
-    <main>
+    <main className="list-page">
       <h1>Shop</h1>
       <CmsSections pageKey="shop" />
       <p>Merchandise and materials supporting AIK — pay with M-Pesa STK Push.</p>
@@ -140,11 +138,11 @@ export default function Shop() {
             <option value="price-desc">Price: high to low</option>
             <option value="rating">Top rated</option>
           </select>
-          <button type="button" className="btn small shop-icon-btn" onClick={() => { setCartOpen(!cartOpen); setOrdersOpen(false); }} aria-label="Open cart">
+          <a className="btn small shop-icon-btn" href="/cart" aria-label="Open cart page">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="20" r="1.4" /><circle cx="18" cy="20" r="1.4" /><path d="M2.5 3h2.2l2.4 12.4a1.6 1.6 0 0 0 1.6 1.3h7.9a1.6 1.6 0 0 0 1.6-1.3L20 7H6" /></svg>
             Cart{cart.length ? ` (${cart.reduce((s, i) => s + i.qty, 0)})` : ""}
-          </button>
-          <button type="button" className="btn small shop-icon-btn" onClick={() => { setOrdersOpen(!ordersOpen); setCartOpen(false); }} aria-label="My orders">
+          </a>
+          <button type="button" className="btn small shop-icon-btn" onClick={() => setOrdersOpen(!ordersOpen)} aria-label="My orders">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8" /><path d="m3 8 2.5-4.5A1.4 1.4 0 0 1 6.7 3h10.6a1.4 1.4 0 0 1 1.2.5L21 8M10 12h4" /></svg>
             My Orders
           </button>
@@ -187,62 +185,6 @@ export default function Shop() {
         })}
       </div>
       {visibleProducts.length === 0 && !error && <p className="muted">No products match — try a different search or category.</p>}
-
-      {cartOpen && (
-        <section className="form-card cart-drawer" aria-label="Shopping cart">
-          <div className="mail-card-head">
-            <h2>Your cart</h2>
-            <button type="button" className="btn small" onClick={() => setCartOpen(false)}>Close</button>
-          </div>
-          {cart.length === 0 ? <p className="muted">Your cart is empty — add a product or bundle above.</p> : (
-            <>
-              {cart.map((item) => (
-                <div key={`${item.kind}-${item.id}`} className="cart-row">
-                  {item.image && <img src={item.image} alt="" className="cart-thumb" />}
-                  <div className="cart-row-main">
-                    <strong>{item.name}</strong>
-                    <small className="muted">KES {item.price_ksh.toLocaleString()} · {item.kind}</small>
-                  </div>
-                  <span className="cart-qty">
-                    <button type="button" className="btn small" onClick={() => saveCart(cart.map((c) => (c === item ? { ...c, qty: Math.max(1, c.qty - 1) } : c)))}>−</button>
-                    {item.qty}
-                    <button type="button" className="btn small" onClick={() => saveCart(cart.map((c) => (c === item ? { ...c, qty: Math.min(20, c.qty + 1) } : c)))}>+</button>
-                  </span>
-                  <strong>KES {(item.price_ksh * item.qty).toLocaleString()}</strong>
-                  <button type="button" className="linklike" onClick={() => saveCart(cart.filter((c) => c !== item))}>Remove</button>
-                </div>
-              ))}
-              <p><strong>Subtotal: KES {cart.reduce((s, i) => s + i.price_ksh * i.qty, 0).toLocaleString()}</strong> <span className="muted">(discount applied at checkout if you have a code)</span></p>
-              <form onSubmit={async (e) => {
-                e.preventDefault();
-                setError("");
-                try {
-                  const res = await api.checkoutCart({
-                    items: cart.map((i) => i.kind === "bundle" ? { bundle: i.id, quantity: i.qty } : { product: i.id, quantity: i.qty }),
-                    discount_code: discountCode, phone, email, name,
-                  });
-                  if (res.discount_amount_ksh) setDiscountSaved(res.discount_amount_ksh);
-                  setPendingCartClear(true);
-                  poll.start(res.checkout_id);
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : "Cart checkout could not start.");
-                }
-              }}>
-                <label>Phone (M-Pesa) *<input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required /></label>
-                <label>Name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
-                <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-                <label>Discount / offer code<input value={discountCode} onChange={(e) => setDiscountCode(e.target.value.toUpperCase())} placeholder="WELCOME10" /></label>
-                {poll.state.phase !== "idle" && (
-                  <p className="status" role="status">{pollMessage(poll.state, "Asante! Your cart order is confirmed.")}</p>
-                )}
-                <button type="submit" className="btn primary" disabled={!shopOpen || poll.state.phase === "waiting"}>
-                  Checkout cart with M-Pesa (one STK Push)
-                </button>
-              </form>
-            </>
-          )}
-        </section>
-      )}
 
       {ordersOpen && (
         <section className="form-card orders-panel" aria-label="Order history">
@@ -325,39 +267,49 @@ export default function Shop() {
 
 export function ShopTrackOrder() {
   const [reference, setReference] = useState("");
-  const [phone, setPhone] = useState("");
-  const [result, setResult] = useState("");
+  const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setResult(""); setErr("");
+    setResult(null); setErr(""); setBusy(true);
     try {
-      const r = await api.shopOrderLookup(reference.trim(), phone);
-      setResult(
-        `Order ${r.status}` +
-          (r.payment_status ? ` · payment ${r.payment_status}` : "") +
-          (r.mpesa_receipt ? ` · M-Pesa receipt ${r.mpesa_receipt}` : ""),
-      );
+      const r = await api.trackOrder(reference.trim());
+      setResult(r);
     } catch (ex) {
-      setErr(ex instanceof Error ? ex.message : "Order not found for that phone.");
-    }
+      setErr(ex instanceof Error ? ex.message : "Order not found for that reference.");
+    } finally { setBusy(false); }
   }
 
+  const steps = (result?.progress_steps as string[] | undefined) ?? [];
+  const cur = Number(result?.progress_step ?? -1);
   return (
     <form onSubmit={submit} className="form-card">
       <h2>Track your order</h2>
+      <p className="muted">Enter your order reference (e.g. SHOP-…) from your confirmation email/SMS to see live shipment progress.</p>
       <label>
-        Order reference (e.g. SHOP-…)
-        <input value={reference} onChange={(e) => setReference(e.target.value)} required />
+        Order reference
+        <input value={reference} onChange={(e) => setReference(e.target.value)} required placeholder="SHOP-…" />
       </label>
-      <label>
-        Phone used at checkout
-        <input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required />
-      </label>
-      {result && <p className="status">{result}</p>}
+      {result && (
+        <div className="order-card">
+          <p><strong>{String(result.reference)}</strong> · {String(result.product ?? result.bundle ?? "")} × {String(result.quantity)} · KES {Number(result.amount_ksh ?? 0).toLocaleString()}</p>
+          <div className="shipment-steps">
+            {steps.map((s, i) => (
+              <span key={s} className={i <= cur ? "ship-step done" : "ship-step"}>{s.replace(/_/g, " ")}</span>
+            ))}
+          </div>
+          <p className="muted">
+            Status: <strong>{String(result.status)}</strong>
+            {result.shipment_carrier ? ` · ${String(result.shipment_carrier)}` : ""}
+            {result.shipment_tracking_code ? ` · ${String(result.shipment_tracking_code)}` : ""}
+            {result.created_at ? ` · ordered ${new Date(String(result.created_at)).toLocaleDateString()}` : ""}
+          </p>
+        </div>
+      )}
       {err && <p className="error">{err}</p>}
-      <button type="submit" className="btn">Track order</button>
+      <button type="submit" className="btn primary" disabled={busy}>{busy ? "Tracking…" : "Track order"}</button>
     </form>
   );
 }

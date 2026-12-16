@@ -45,10 +45,40 @@ def create_pledge(**data) -> Pledge:
     return pledge
 
 
+def notify_fund_donors(expense: Expense) -> int:
+    """Tell opted-in donors how their fund was used (once per expense)."""
+    if expense.fund_id is None:
+        return 0
+    from apps.notifications.models import Notification
+    ref = f"fund-update:{expense.id}"
+    if Notification.objects.filter(related_ref=ref).exists():
+        return 0
+    donors = (Payment.objects.filter(fund=expense.fund, purpose=Payment.Purpose.DONATION,
+                                     status=Payment.Status.PAID, updates_consent=True)
+              .exclude(email="").order_by("-created_at"))
+    summary = fund_summary(expense.fund)
+    sent = 0
+    seen = set()
+    for d in donors:
+        if d.email in seen:
+            continue
+        seen.add(d.email)
+        notify.queue_email(
+            d.email, f"How your {expense.fund.title} donation was used",
+            f"Asante for supporting {expense.fund.title}.\n\n"
+            f"Your fund recently paid for: {expense.title} — KES {expense.amount_ksh:,}.\n"
+            f"So far this fund has raised KES {summary['raised_ksh']:,} and put KES {summary['spent_ksh']:,} to work.\n\n"
+            f"Thank you for making this possible.\n— Team Atheists In Kenya Society\n",
+            related_ref=ref)
+        sent += 1
+    return sent
+
+
 def verify_expense(expense: Expense, user) -> Expense:
     expense.status = Expense.Status.VERIFIED
     expense.verified_by = user
     expense.save(update_fields=["status", "verified_by", "updated_at"])
+    notify_fund_donors(expense)
     return expense
 
 

@@ -15,7 +15,7 @@ def _ref(prefix: str) -> str:
 
 def initiate_stk(*, purpose: str, amount_ksh: int, phone: str, email: str = "",
                  name: str = "", member_ref: str = "", external_ref: str = "",
-                 fund=None, sponsorship_case=None,
+                 fund=None, sponsorship_case=None, updates_consent: bool = False,
                  description: str = "AIK Payment", client=None) -> Payment:
     """Create a pending ledger row and fire STK Push. Marks FAILED if Daraja rejects.
     Deliberately NOT atomic around the external call: the failed ledger row
@@ -29,7 +29,7 @@ def initiate_stk(*, purpose: str, amount_ksh: int, phone: str, email: str = "",
         reference=_ref("MEM" if purpose == Payment.Purpose.MEMBERSHIP else "EVT" if purpose == Payment.Purpose.EVENT else "DON"),
         purpose=purpose, amount_ksh=amount_ksh, phone=phone254,
         email=email, name=name, member_ref=member_ref, external_ref=external_ref,
-        fund=fund, sponsorship_case=sponsorship_case)
+        fund=fund, sponsorship_case=sponsorship_case, updates_consent=updates_consent)
     try:
         result = (client or get_client()).stk_push(phone254, amount_ksh, payment.reference, description)
     except DarajaError:
@@ -42,13 +42,13 @@ def initiate_stk(*, purpose: str, amount_ksh: int, phone: str, email: str = "",
 
 
 def donate(*, amount_ksh: int, phone: str, email: str = "", name: str = "",
-           anonymous: bool = False, fund=None, sponsorship_case=None, client=None) -> Payment:
+           anonymous: bool = False, fund=None, sponsorship_case=None, updates_consent: bool = False, client=None) -> Payment:
     if not anonymous and len((name or "").strip()) < 2:
         raise ValueError("Donor name required (or choose anonymous)")
     return initiate_stk(
         purpose=Payment.Purpose.DONATION, amount_ksh=amount_ksh, phone=phone,
         email=email, name="Anonymous donor" if anonymous else name.strip(),
-        fund=fund, sponsorship_case=sponsorship_case,
+        fund=fund, sponsorship_case=sponsorship_case, updates_consent=updates_consent,
         description="AIK Donation", client=client)
 
 

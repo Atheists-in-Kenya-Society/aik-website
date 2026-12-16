@@ -12,3 +12,4 @@ bleach>=6.1
 cloudinary>=1.41
 channels-redis>=4.2
 django-filter>=24
+qrcode[pil]>=8

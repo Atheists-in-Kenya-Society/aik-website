@@ -282,3 +282,32 @@ class OrderHistoryView(APIView):
                 "progress_steps": steps,
             })
         return Response({"success": True, "results": results})
+
+
+class OrderTrackingView(APIView):
+    """Public shipment progress by order reference (unguessable SHOP-XXXX code)."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = []
+
+    def get(self, request, reference):
+        order = (Order.objects.filter(reference=reference)
+                 .select_related("product", "bundle", "payment").first())
+        if order is None:
+            return Response({"success": False, "message": "Order not found."}, status=404)
+        steps = ["pending_payment", "paid", "processing", "shipped", "delivered"]
+        return Response({
+            "success": True,
+            "reference": order.reference,
+            "product": order.product.name if order.product_id else None,
+            "bundle": order.bundle.name if order.bundle_id else None,
+            "quantity": order.quantity,
+            "amount_ksh": order.amount_ksh,
+            "status": order.status,
+            "progress_step": steps.index(order.status) if order.status in steps else -1,
+            "progress_steps": steps,
+            "shipment_carrier": order.shipment_carrier,
+            "shipment_tracking_code": order.shipment_tracking_code,
+            "created_at": order.created_at.isoformat(),
+        })

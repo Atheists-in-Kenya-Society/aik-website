@@ -9,6 +9,8 @@ import { track, useFormAbandon } from "../tracking/tracker";
 interface JoinForm {
   full_name: string;
   county: string;
+  date_of_birth: string;
+  gender: string;
   citizen_18_confirmed: boolean;
   email: string;
   phone: string;
@@ -36,6 +38,8 @@ export default function Join() {
   const [form, setForm] = useState<JoinForm>({
     full_name: "",
     county: "",
+    date_of_birth: "",
+    gender: "",
     citizen_18_confirmed: false,
     email: "",
     phone: "",
@@ -51,6 +55,12 @@ export default function Join() {
   async function next() {
     setError("");
     if (step === 1 && form.full_name.trim().length < 2) return setError("Please enter your full name.");
+    if (step === 1 && !form.date_of_birth) return setError("Please enter your date of birth — membership is 18+.");
+    if (step === 1 && form.date_of_birth) {
+      const dob = new Date(form.date_of_birth);
+      const age = Date.now() - dob.getTime();
+      if (age < 18 * 365.25 * 24 * 60 * 60 * 1000) return setError("Membership is open to applicants aged 18 or older.");
+    }
     if (step === 2 && (!form.email.includes("@") || !form.phone.trim()))
       return setError("Email and phone are required.");
     setBusy(true);
@@ -117,6 +127,22 @@ export default function Join() {
               County
               <input value={form.county} onChange={(e) => set("county", e.target.value)} />
             </label>
+            <div className="editor-row">
+              <label>
+                Date of birth *
+                <input type="date" value={form.date_of_birth} onChange={(e) => set("date_of_birth", e.target.value)} required />
+              </label>
+              <label>
+                Gender
+                <select value={form.gender} onChange={(e) => set("gender", e.target.value)}>
+                  <option value="">Select (optional)</option>
+                  <option value="female">Female</option>
+                  <option value="male">Male</option>
+                  <option value="non_binary">Non-binary</option>
+                  <option value="prefer_not_to_say">Prefer not to say</option>
+                </select>
+              </label>
+            </div>
             <label className="check">
               <input
                 type="checkbox"
@@ -188,6 +214,7 @@ export default function Join() {
               <h3>Review before payment</h3>
               <p><strong>{form.full_name}</strong> · {form.email}</p>
               <p>Phone: {form.phone} · County: {form.county || "—"}</p>
+              <p>Date of birth: {form.date_of_birth || "—"}{form.gender ? ` · Gender: ${form.gender.replace(/_/g, " ")}` : ""}</p>
               <p>Membership: <strong>{form.membership_type}</strong></p>
               <p className="muted">Eligibility confirmed ✓ · Terms accepted ✓</p>
             </div>

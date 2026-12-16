@@ -19,6 +19,7 @@ class Notification(TimeStampedModel):
     recipient = models.CharField(max_length=320)
     subject = models.CharField(max_length=255, blank=True)
     body = models.TextField()
+    html_body = models.TextField(blank=True, help_text="Branded HTML alternative (generated at queue time)")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.QUEUED, db_index=True)
     provider_ref = models.CharField(max_length=120, blank=True)
     related_ref = models.CharField(max_length=80, blank=True, help_text="e.g. payment reference or ticket code")

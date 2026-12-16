@@ -30,7 +30,7 @@ export default function Resources() {
   }, [kind]);
 
   return (
-    <main>
+    <main className="list-page">
       <h1>Resources</h1>
       <CmsSections pageKey="resources" />
       <p>

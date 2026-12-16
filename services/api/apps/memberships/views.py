@@ -255,3 +255,112 @@ class FeesView(APIView):
     def get(self, request):
         from django.conf import settings
         return Response({"fees_ksh": settings.AIK_FEES_KSH})
+
+
+class MeOrdersView(APIView):
+    """Member portal: shop order history + shipment progress for this member."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from apps.shop.models import Order
+        from apps.shop.serializers import OrderSerializer
+        member = services.get_member_for_user(request.user) or services.link_member_by_email(request.user)
+        emails = {request.user.email.lower()} | ({member.email.lower()} if member and member.email else set())
+        phones = {member.phone} if member and member.phone else set()
+        qs = Order.objects.select_related("product", "bundle").order_by("-created_at")
+        from django.db.models import Q
+        cond = Q()
+        for e in emails:
+            cond |= Q(email__iexact=e)
+        for ph in phones:
+            cond |= Q(phone=ph)
+        steps = ["pending_payment", "paid", "processing", "shipped", "delivered"]
+        results = []
+        for o in qs.filter(cond)[:25]:
+            results.append({**OrderSerializer(o).data,
+                            "progress_step": steps.index(o.status) if o.status in steps else -1,
+                            "progress_steps": steps})
+        return Response({"success": True, "results": results})
+
+
+class MeNotificationsView(APIView):
+    """Member portal: notifications sent to this member (email/phone match)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from apps.notifications.models import Notification
+        from apps.notifications.serializers import NotificationSerializer
+        member = services.get_member_for_user(request.user) or services.link_member_by_email(request.user)
+        recipients = {request.user.email.lower()}
+        if member:
+            if member.email:
+                recipients.add(member.email.lower())
+            if member.phone:
+                recipients.add(member.phone)
+        qs = Notification.objects.filter(recipient__in=recipients).order_by("-id")[:50]
+        return Response({"success": True, "results": NotificationSerializer(qs, many=True).data})
+
+
+class MeActivityView(APIView):
+    """Member portal: what's new this week (articles, media, petitions, events)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.content.models import Article
+        from apps.content.serializers import ArticleSerializer
+        from apps.events.models import Event
+        from apps.events.serializers import EventSerializer
+        from apps.media.models import MediaItem
+        from apps.media.serializers import MediaItemSerializer
+        from apps.petitions.models import Petition
+        from apps.petitions.serializers import PetitionSerializer
+        since = timezone.now() - timedelta(days=7)
+        return Response({
+            "success": True,
+            "articles": ArticleSerializer(
+                Article.objects.filter(is_published=True, published_at__gte=since).order_by("-published_at")[:5],
+                many=True, context={"request": request}).data,
+            "media": MediaItemSerializer(
+                MediaItem.objects.filter(is_published=True, created_at__gte=since).order_by("-created_at")[:5],
+                many=True, context={"request": request}).data,
+            "petitions": PetitionSerializer(
+                Petition.objects.filter(status="live").order_by("-created_at")[:5], many=True).data,
+            "events": EventSerializer(
+                Event.objects.filter(is_archived=False, starts_at__gte=timezone.now()).order_by("starts_at")[:5],
+                many=True).data,
+        })
+
+
+class MeEnquiriesView(APIView):
+    """Member portal: my website enquiries with threaded staff replies."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from apps.content.models import Enquiry
+        from apps.content.serializers import EnquirySerializer
+        member = services.get_member_for_user(request.user) or services.link_member_by_email(request.user)
+        emails = {request.user.email.lower()} | ({member.email.lower()} if member and member.email else set())
+        qs = Enquiry.objects.filter(email__in=emails).order_by("-id")[:25]
+        return Response({"success": True, "results": EnquirySerializer(qs, many=True).data})
+
+    def post(self, request, pk=None):
+        from apps.content import services as content_services
+        from apps.content.models import Enquiry
+        member = services.get_member_for_user(request.user) or services.link_member_by_email(request.user)
+        emails = {request.user.email.lower()} | ({member.email.lower()} if member and member.email else set())
+        enquiry = Enquiry.objects.filter(id=pk, email__in=emails).first()
+        if enquiry is None:
+            return Response({"success": False, "message": "Enquiry not found."}, status=404)
+        body = str(request.data.get("body", "")).strip()
+        if not body:
+            return Response({"success": False, "message": "Reply text is required."}, status=422)
+        # Member reply: recorded as an internal-channel thread message from the member
+        message = content_services.send_enquiry_reply(
+            enquiry=enquiry, body=body, author=request.user, channel="internal", subject="")
+        return Response({"success": True, "id": message.id}, status=201)

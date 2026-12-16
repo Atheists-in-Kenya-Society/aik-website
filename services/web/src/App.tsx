@@ -6,6 +6,7 @@ import About from "./pages/About";
 import Admin from "./pages/Admin";
 import EventDetail from "./pages/EventDetail";
 import ArticleDetail from "./pages/ArticleDetail";
+import CartPage from "./pages/CartPage";
 import Contact from "./pages/Contact";
 import Donate from "./pages/Donate";
 import Events from "./pages/Events";
@@ -26,7 +27,7 @@ import { getConsent, setConsent, trackPageView } from "./tracking/tracker";
 
 export type Page =
   | "home" | "join" | "donate" | "events" | "petitions" | "media"
-  | "resources" | "team" | "about" | "news" | "article" | "shop" | "contact" | "portal" | "admin"
+  | "resources" | "team" | "about" | "news" | "article" | "shop" | "cart" | "contact" | "portal" | "admin"
   | "eventDetail" | "productDetail" | "mediaDetail" | "petitionDetail" | "why";
 
 /** Real URL paths (served by nginx SPA fallback). Staff portal = /staff. */
@@ -43,6 +44,7 @@ const PATHS: Record<Page, string> = {
   news: "/news",
   article: "/news",
   shop: "/shop",
+  cart: "/cart",
   contact: "/contact",
   portal: "/portal",
   admin: "/staff",
@@ -150,6 +152,7 @@ export default function App() {
       {page === "mediaDetail" && <MediaDetail />}
       {page === "petitionDetail" && <PetitionDetailPage />}
       {page === "shop" && <Shop />}
+      {page === "cart" && <CartPage />}
       {page === "contact" && <Contact />}
       {page === "portal" && <Portal />}
       {page === "admin" && <Admin onPreview={() => go("home")} />}

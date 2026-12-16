@@ -43,16 +43,9 @@ export default function Media() {
   }
 
   return (
-    <main>
+    <main className="list-page">
       <h1>Media library</h1>
       <CmsSections pageKey="media" />
-      <p>
-        Books, podcasts, playlists, masterclasses, courses, conference recordings, programmes and
-        articles — created by AIK or endorsed by us. Members-only items need a{" "}
-        <a href="/portal">member sign-in</a>.
-      </p>
-      {error && <p className="error">{error}</p>}
-
       <div className="filter-tabs" role="tablist" aria-label="Filter by type">
         {KINDS.map((k) => (
           <button
@@ -74,6 +67,11 @@ export default function Media() {
         </label>
       </div>
 
+      <p>
+        Books, podcasts, playlists, masterclasses, courses, conference recordings, programmes and
+        articles — created by AIK or endorsed by us. Members-only items need a{" "}
+        <a href="/portal">member sign-in</a>.
+      </p>
       {playing && (
         <section className="form-card">
           <h2>{playing.item.title}</h2>
@@ -116,7 +114,7 @@ export default function Media() {
             </p>
             <h2><a href={`/media/${i.slug}`}>{i.title}</a></h2>
             {i.creator && <p className="muted">by {i.creator}</p>}
-            <p>{i.description}</p>
+            <p className="media-card-desc">{i.description}</p>
             <button className="btn primary" onClick={() => void play(i)}>Watch / listen / read</button>
             {i.origin === "created" && (
               <p className="muted">Enjoying AIK media? <a href="/donate">Support our media team →</a></p>

@@ -64,6 +64,7 @@ class Payment(TimeStampedModel):
     external_ref = models.CharField(max_length=40, blank=True, db_index=True,
                                     help_text="Owning service's object ref (e.g. SHOP order reference)")
     fund = models.ForeignKey(Fund, null=True, blank=True, on_delete=models.SET_NULL, related_name="payments")
+    updates_consent = models.BooleanField(default=False, help_text="Donor opted in to fund-usage updates")
     sponsorship_case = models.ForeignKey(SponsorshipCase, null=True, blank=True,
                                          on_delete=models.SET_NULL, related_name="payments")
 

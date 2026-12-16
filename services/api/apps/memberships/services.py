@@ -36,6 +36,8 @@ def apply(data: dict, client=None) -> tuple[Member, Payment]:
         "email": data["email"].strip(),
         "phone": data["phone"],  # already normalised by the serializer
         "county": data.get("county", ""),
+        "date_of_birth": data.get("date_of_birth"),
+        "gender": data.get("gender", ""),
         "membership_type": data["membership_type"],
         "status": Member.Status.PENDING_PAYMENT,
         "terms_accepted_at": timezone.now(),

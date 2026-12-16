@@ -21,6 +21,7 @@ export default function Donate() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [anonymous, setAnonymous] = useState(false);
+  const [updatesConsent, setUpdatesConsent] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const poll = usePaymentPoll();
@@ -62,7 +63,7 @@ export default function Donate() {
     try {
       const res = await api.donate({
         amount_ksh: Number(amount),
-        phone, name, email, anonymous,
+        phone, name, email, anonymous, updates_consent: updatesConsent,
         fund_slug: fundSlug || undefined,
         sponsorship_case_id: caseId ?? undefined,
       });
@@ -175,6 +176,10 @@ export default function Donate() {
             <label className="check">
               <input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} />
               Donate anonymously
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={updatesConsent} onChange={(e) => setUpdatesConsent(e.target.checked)} />
+              Email me how my donation is used (fund updates)
             </label>
             {error && <p className="error">{error}</p>}
             {poll.state.phase !== "idle" && (

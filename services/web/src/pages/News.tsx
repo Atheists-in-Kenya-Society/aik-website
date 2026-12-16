@@ -39,7 +39,7 @@ export default function News() {
   }
 
   return (
-    <main>
+    <main className="list-page">
       <h1>News, statements &amp; weekly blog</h1>
       <CmsSections pageKey="news" />
 
@@ -107,7 +107,7 @@ export default function News() {
                 </p>
                 <h2>{a.title}</h2>
                 {a.subtitle && <p className="article-card-subtitle">{a.subtitle}</p>}
-                <p>{excerpt.slice(0, 190)}{excerpt.length > 190 ? "…" : ""}</p>
+                <p className="article-card-excerpt">{excerpt.slice(0, 190)}{excerpt.length > 190 ? "…" : ""}</p>
                 <p className="article-card-meta">
                   ♥ {a.like_count ?? 0} likes · {a.comment_count ?? 0} comments
                 </p>

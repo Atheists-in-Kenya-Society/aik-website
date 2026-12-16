@@ -30,6 +30,10 @@ class Member(TimeStampedModel):
     phone = models.CharField(max_length=20, blank=True, db_index=True)
     county = models.CharField(max_length=80, blank=True)
     membership_type = models.CharField(max_length=20, choices=Type.choices, default=Type.INDIVIDUAL)
+    date_of_birth = models.DateField(null=True, blank=True)
+    gender = models.CharField(max_length=20, blank=True,
+                              choices=[("female", "Female"), ("male", "Male"), ("non_binary", "Non-binary"),
+                                       ("prefer_not_to_say", "Prefer not to say")])
     role_title = models.CharField(max_length=120, blank=True,
                                    help_text="Society role/title e.g. Volunteer Lead, Media Team (staff-specified)")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True)

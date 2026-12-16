@@ -54,9 +54,10 @@ class MediaItemViewSet(viewsets.ModelViewSet):
                             and not (request.user and request.user.is_authenticated)):
             return Response({"success": False, "message": "Not available."}, status=404)
         MediaItem.objects.filter(pk=item.pk).update(plays_count=item.plays_count + 1)
+        from .serializers import _normalise_embed
         return Response({
             "success": True,
-            "embed_url": item.embed_url or None,
+            "embed_url": _normalise_embed(item) or None,
             "external_url": item.external_url or None,
             "file_url": item.file.url if item.file else None,
         })

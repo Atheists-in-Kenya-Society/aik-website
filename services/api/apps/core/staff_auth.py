@@ -12,7 +12,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import Group
-from django.core.mail import send_mail
+from django.core.mail import send_mail  # noqa: F401  (fallback import kept for clarity)
 from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.authtoken.models import Token
@@ -60,8 +60,14 @@ def start_challenge(user):
         expires_at=timezone.now() + timedelta(minutes=ttl),
     )
     if method == "email":
-        send_mail("Your AIK staff sign-in code", f"Your verification code is {code}. It expires in {ttl} minutes.",
-                  settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=False)
+        from apps.notifications.branding import branded_html
+        from apps.notifications.providers import send_email as _branded_send
+        _branded_send(user.email, "Your AIK staff sign-in code",
+                      f"Your verification code is {code}. It expires in {ttl} minutes.\n"
+                      f"Never share this code — AIK staff will never ask for it.\n",
+                      html_body=branded_html(
+                          f"Your verification code is <strong>{code}</strong>. It expires in {ttl} minutes.<br>"
+                          f"Never share this code — AIK staff will never ask for it."))
     return {"challenge": raw, "method": method, "email_hint": mask_email(user.email), "expires_in": ttl * 60}
 
 
@@ -197,8 +203,13 @@ class StaffInviteView(APIView):
         invite = StaffInvite.objects.create(email=email, role=role, token_hash=digest(raw),
                     expires_at=timezone.now() + timedelta(days=7), invited_by=request.user)
         link = request.build_absolute_uri(f"/staff?invite={raw}")
-        send_mail("You are invited to the AIK staff portal", f"Accept your AIK staff invitation ({role}): {link}\nThis link expires in 7 days.",
-                  settings.DEFAULT_FROM_EMAIL, [email], fail_silently=False)
+        from apps.notifications.branding import branded_html
+        from apps.notifications.providers import send_email as _branded_send
+        _branded_send(email, "You are invited to the AIK staff portal",
+                      f"Accept your AIK staff invitation ({role}): {link}\nThis link expires in 7 days.\n",
+                      html_body=branded_html(
+                          f"You've been invited to join the AIK staff portal as <strong>{role}</strong>.<br>"
+                          f'<a href="{link}">Accept your invitation</a> within 7 days to set your password and complete two-factor setup.'))
         return Response({"success": True, "id": invite.id}, status=201)
 
 

@@ -203,11 +203,6 @@ export default function Events() {
               <a className="btn" href={googleCalendarUrl(ev)} target="_blank" rel="noreferrer">
                 Add to Google Calendar
               </a>
-              {ev.google_form_url && (
-                <a className="btn small" href={ev.google_form_url} target="_blank" rel="noreferrer">
-                  Google Form instead
-                </a>
-              )}
             </div>
           </article>
         ))}

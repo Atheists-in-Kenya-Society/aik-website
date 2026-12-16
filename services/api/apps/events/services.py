@@ -77,6 +77,26 @@ def sync_rsvp(event: Event, sheet_row: dict) -> tuple[Attendee, bool]:
     return attendee, True
 
 
+def _ticket_qr_url(attendee: Attendee) -> str:
+    """Generate (once) the ticket QR PNG under media/tickets/ and return its public URL."""
+    try:
+        import qrcode
+    except ImportError:
+        return ""
+    from django.conf import settings as _s
+    import pathlib as _pl
+    rel = _pl.Path("tickets") / f"{attendee.ticket_code}.png"
+    target = _pl.Path(_s.MEDIA_ROOT) / rel
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        qr = qrcode.QRCode(box_size=8, border=2)
+        qr.add_data(f"AIK-TICKET:{attendee.ticket_code}:EVENT:{attendee.event.slug}")
+        qr.make(fit=True)
+        qr.make_image(fill_color="#1a114b", back_color="white").save(target)
+    base = getattr(_s, "FRONTEND_BASE_URL", "http://localhost:5173").rstrip("/")
+    return f"{base}{_s.MEDIA_URL}{rel.as_posix()}"
+
+
 def send_ticket(attendee: Attendee) -> None:
     ev = attendee.event
     paid_note = f" Paid KES {attendee.payment.amount_ksh:,}." if attendee.payment_id and attendee.payment else ""
@@ -86,9 +106,23 @@ def send_ticket(attendee: Attendee) -> None:
     if attendee.phone:
         notify.queue_sms(attendee.phone, msg, related_ref=attendee.ticket_code)
     if attendee.email:
+        from apps.notifications.branding import shell_html
+        qr_url = _ticket_qr_url(attendee)
+        guests_line = f"Guests: {attendee.guests}<br>" if attendee.guests else ""
+        paid_line = f"Paid: KES {attendee.payment.amount_ksh:,}<br>" if attendee.payment_id and attendee.payment else ""
+        gcal = google_calendar_url(ev)
+        html_body = shell_html(
+            f"<p style='margin:0 0 14px;line-height:1.65;'>Asante <strong>{attendee.name}</strong> — you're confirmed!</p>"
+            f"<table style='background:#fdf6e9;border:1px solid #ead9b8;border-radius:12px;padding:16px 20px;margin:0 0 16px;'>"
+            f"<tr><td style='line-height:1.7;'><strong>{ev.title}</strong><br>{ev.starts_at:%Y-%m-%d %H:%M}<br>{ev.venue}<br>"
+            f"Ticket: <strong>{attendee.ticket_code}</strong><br>{guests_line}{paid_line}</td></tr></table>"
+            + (f"<div style='text-align:center;margin:18px 0;'><img src='{qr_url}' alt='Ticket QR code' width='200' height='200'>"
+               f"<p style='color:#5b6470;font-size:13px;'>Scan at the door — or quote the ticket code above.</p></div>" if qr_url else "")
+            + f"<p style='line-height:1.65;'><a href='{gcal}' style='background:#1a114b;color:#ffffff;padding:10px 18px;border-radius:9px;text-decoration:none;font-weight:700;'>Add to Google Calendar</a></p>"
+        )
         notify.queue_email(attendee.email, f"Confirmed: {ev.title} — ticket {attendee.ticket_code}",
                            msg + "\n\nPlease show this ticket code at the door.\n",
-                           related_ref=attendee.ticket_code)
+                           related_ref=attendee.ticket_code, html_body=html_body)
 
 
 def due_reminders(event: Event, now=None) -> list[str]:

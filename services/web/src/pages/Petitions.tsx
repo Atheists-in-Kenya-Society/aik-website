@@ -21,7 +21,7 @@ export default function Petitions() {
   }, []);
 
   return (
-    <main>
+    <main className="list-page">
       <h1>Petitions &amp; advocacy campaigns</h1>
       <CmsSections pageKey="petitions" />
       <p>
@@ -33,7 +33,7 @@ export default function Petitions() {
       <div className="card-grid">
         {petitions.map((p) => (
           <article key={p.slug}>
-            {p.image_url && <img src={p.image_url} alt="" style={{ maxWidth: "100%", borderRadius: 8 }} />}
+            {p.image_url && <a href={`/petitions/${p.slug}`} aria-label={`Open petition: ${p.title}`}><img src={p.image_url} alt="" style={{ maxWidth: "100%", borderRadius: 8 }} /></a>}
             <h2><a href={`/petitions/${p.slug}`}>{p.title}</a></h2>
             <p>{p.summary}</p>
             <p>
@@ -47,12 +47,13 @@ export default function Petitions() {
               </div>
             )}
             <p className="muted">Target: {p.target_authority} · Status: {p.status}</p>
-            <button
+            <a
               className="btn primary"
-              onClick={() => { setSelected(p); track("petition_view", { slug: p.slug }); }}
+              href={`/petitions/${p.slug}`}
+              onClick={() => track("petition_view", { slug: p.slug })}
             >
               {p.status === "live" ? "Sign this petition" : "View petition"}
-            </button>
+            </a>
           </article>
         ))}
       </div>

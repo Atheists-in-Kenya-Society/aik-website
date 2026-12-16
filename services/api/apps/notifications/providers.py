@@ -8,15 +8,20 @@ import json
 import urllib.request
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives, send_mail
 
 
 class SmsNotConfigured(RuntimeError):
     pass
 
 
-def send_email(to: str, subject: str, body: str) -> str:
-    sent = send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [to], fail_silently=False)
+def send_email(to: str, subject: str, body: str, html_body: str = "") -> str:
+    if html_body:
+        msg = EmailMultiAlternatives(subject, body, settings.DEFAULT_FROM_EMAIL, [to])
+        msg.attach_alternative(html_body, "text/html")
+        sent = msg.send(fail_silently=False)
+    else:
+        sent = send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [to], fail_silently=False)
     return f"mail:{sent}"
 
 

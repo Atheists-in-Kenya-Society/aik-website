@@ -1,14 +1,16 @@
 """Notification service: queue-first API used by every other service."""
 from . import providers
+from .branding import branded_html
 from .models import Notification
 
 
-def queue_email(to: str, subject: str = "", body: str = "", related_ref: str = "", template_key: str = "", context: dict | None = None, campaign: str = "") -> Notification:
+def queue_email(to: str, subject: str = "", body: str = "", related_ref: str = "", template_key: str = "", context: dict | None = None, campaign: str = "", html_body: str = "") -> Notification:
     if template_key:
         subject, body = render_template(template_key, subject, body, context or {})
     n = Notification.objects.create(channel=Notification.Channel.EMAIL, recipient=to,
                                     subject=subject, body=body, related_ref=related_ref,
-                                    template_key=template_key, campaign=campaign)
+                                    template_key=template_key, campaign=campaign,
+                                    html_body=html_body or branded_html(body))
     return dispatch(n)
 
 
@@ -24,7 +26,8 @@ def dispatch(notification: Notification) -> Notification:
     try:
         if notification.channel == Notification.Channel.EMAIL:
             notification.provider_ref = providers.send_email(
-                notification.recipient, notification.subject, notification.body)
+                notification.recipient, notification.subject, notification.body,
+                html_body=notification.html_body)
         else:
             notification.provider_ref = providers.send_sms(notification.recipient, notification.body)
         notification.status = Notification.Status.SENT

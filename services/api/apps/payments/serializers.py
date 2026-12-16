@@ -19,6 +19,7 @@ class DonationSerializer(serializers.Serializer):
     email = serializers.EmailField(required=False, allow_blank=True, default="")
     name = serializers.CharField(max_length=190, required=False, allow_blank=True, default="")
     anonymous = serializers.BooleanField(required=False, default=False)
+    updates_consent = serializers.BooleanField(required=False, default=False)
 
     def validate_phone(self, value):
         phone = normalize_ke_phone(value)
