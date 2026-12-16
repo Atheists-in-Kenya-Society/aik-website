@@ -40,7 +40,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...(init.headers ?? {}),
     },
   });
-  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const text = await res.text();
+  let body: Record<string, unknown> = {};
+  try {
+    body = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    // A non-JSON 200 means a hosting rewrite served the HTML app shell
+    // instead of the API (backend not reachable) — never treat that as data.
+    throw new Error("The AIK service is unreachable right now. Please try again shortly.");
+  }
   if (res.status === 401 && token) setToken(null);
   if (!res.ok) {
     const message =

@@ -12,7 +12,7 @@ export default function Home({ go }: { go: (p: Page) => void }) {
   const [slideIdx, setSlideIdx] = useState(0);
 
   useEffect(() => {
-    api.publicPage("home").then((r) => { setSlides(r.hero_slides); setSections(r.sections); }).catch(() => undefined);
+    api.publicPage("home").then((r) => { setSlides(r.hero_slides ?? []); setSections(r.sections ?? []); }).catch(() => undefined);
   }, []);
 
   useEffect(() => {

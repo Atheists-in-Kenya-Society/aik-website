@@ -2,6 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "routes": [
     { "handle": "filesystem" },
+    { "src": "/api/.*", "status": 404 },
+    { "src": "/media/.*", "status": 404 },
+    { "src": "/ws/.*", "status": 404 },
     { "src": "/.*", "dest": "/index.html" }
   ]
 }
