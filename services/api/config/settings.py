@@ -17,6 +17,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
+    "django_filters",
     "corsheaders",
     "apps.core",
     "apps.notifications",
@@ -98,6 +99,11 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 15,
     "DEFAULT_THROTTLE_RATES": {"anon": "100/hour", "public_write": "60/min", "tracking": "600/min", "staff_auth": "10/min"},
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_FILTER_BACKENDS": [
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ],
 }
 
 # Security headers/cookies (safe defaults in production; relaxed when DEBUG=1 locally)

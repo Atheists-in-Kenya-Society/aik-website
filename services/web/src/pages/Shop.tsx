@@ -50,7 +50,10 @@ export default function Shop() {
   }, [poll.state.phase, pendingCartClear]);
 
   const [shopOpen, setShopOpen] = useState(true);
-  useEffect(() => { api.publicSettings().then((s) => setShopOpen(s.shop_open !== false)).catch(() => undefined); }, []);
+  useEffect(() => {
+    api.publicSettings().then((s) => setShopOpen(s.shop_open !== false)).catch(() => undefined);
+    if (new URLSearchParams(window.location.search).get("orders") === "1") setOrdersOpen(true);
+  }, []);
   useEffect(() => {
     api.listBundles().then((r) => setBundles(r.results)).catch(() => setBundles([]));
     api

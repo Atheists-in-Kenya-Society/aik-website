@@ -34,6 +34,127 @@ SECTIONS = [
 ]
 
 
+UPDATED_SECTIONS = [{'body': 'AIK stands for reason, evidence and compassion in public life. Drawing on the humanist '
+          'tradition — most fully expressed in the **Amsterdam Declaration (2002)** of Humanists '
+          'International, ratified at the World Humanist Congress in Noordwijkerhout — we hold '
+          'that ethical choices rest on understanding and concern for others, needing no external '
+          'sanction.\n'
+          '\n'
+          "The Declaration's seven fundamentals shape our work:\n"
+          '\n'
+          '- **Ethical** — worth, dignity and autonomy of every person; morality as part of human '
+          'nature\n'
+          '- **Rational** — science and free inquiry applied to human welfare, tempered by human '
+          'values\n'
+          '- **Democratic** — democracy and human rights as matters of right, beyond government '
+          'alone\n'
+          '- **Liberty with responsibility** — personal freedom combined with social '
+          'responsibility; education free from indoctrination\n'
+          '- **An alternative to dogma** — reliable knowledge grows through observation, '
+          'evaluation and revision\n'
+          '- **Creative** — literature, music and the arts as essential to human flourishing\n'
+          '- **A way of life** — ethical, creative living as a lifestance for everyone, '
+          'everywhere\n'
+          '\n'
+          "Secularism, for us, protects *everyone's* freedom: the state elevates no faith, and no "
+          'citizen is disadvantaged for believing, not believing, or changing their beliefs.\n'
+          '\n'
+          'Source: Humanists International, *Amsterdam Declaration 2002* (Noordwijkerhout).',
+  'heading': 'What we stand for',
+  'is_draft': False,
+  'page_key': 'about',
+  'section_key': 'philosophy'},
+ {'body': 'The Atheists In Kenya Society is an **Associate Member of Humanists International** '
+          '(since 2017) — the global representative body at the heart of the humanist movement, '
+          'founded at the first World Humanist Congress in Amsterdam in 1952.\n'
+          '\n'
+          'Humanists International supports members like AIK with advocacy at the United Nations, '
+          'its flagship *Freedom of Thought Report* documenting discrimination against the '
+          'non-religious, case support when humanists are at risk, and resources from its *Freedom '
+          "of Thought* podcast to its FoRB Good Practice Guide. AIK's own legal battles have been "
+          'documented in its Cases of Concern programme, and in October 2025 AIK President '
+          'Harrison Mumia addressed the UN Human Rights Council on freedom of religion or belief '
+          'in Kenya on behalf of AIK and Humanists International.\n'
+          '\n'
+          "Kenya's story is part of a global movement — and AIK is proud to carry it.",
+  'heading': 'Proud member of Humanists International',
+  'is_draft': False,
+  'page_key': 'about',
+  'section_key': 'humanist-international'},
+ {'body': '- **2013** — Founding campaign for a Kenyan atheist organisation gathers momentum\n'
+          '- **17 Feb 2016** — AIK is registered under the Societies Act (Cap 108) — the first '
+          'non-religious society registered in Kenya\n'
+          '- **2016** — Registration suspended following complaints from religious groups; AIK '
+          'challenges it in the High Court (Petition 307 of 2016)\n'
+          "- **2019** — The High Court quashes the suspension and AIK's registration stands\n"
+          '- **2017** — AIK becomes an Associate Member of Humanists International\n'
+          "- **Sep 2022** — A petition (E447 of 2022) seeks AIK's deregistration, calling atheism "
+          "'dangerous'; AIK defends its registration through 2023-24 hearings\n"
+          '- **Dec 2024** — The High Court dismisses the deregistration petition ([2024] KEHC '
+          '15298)\n'
+          '- **Oct 2025** — Harrison Mumia addresses the UN Human Rights Council on FoRB in Kenya '
+          'for AIK and Humanists International\n'
+          '- **Every week** — Atheist Wednesday online; **every fortnight** — the Godless Corner '
+          'in Nairobi; plus statements, litigation and media throughout',
+  'heading': 'Milestones & achievements',
+  'is_draft': False,
+  'page_key': 'about',
+  'section_key': 'achievements'},
+ {'body': 'Since 2016 AIK has survived suspension and a deregistration petition — and won in '
+          'court, twice. We are an Associate Member of Humanists International, we meet every week '
+          'and every fortnight, and we speak at the United Nations. This is what persistent, '
+          'peaceful advocacy looks like.',
+  'heading': 'Registered. Vindicated. Still here.',
+  'is_draft': False,
+  'page_key': 'home',
+  'section_key': 'impact-strip'}]
+
+RESOURCE_SEEDS = [{'external_url': 'https://humanists.international/policy/amsterdam-declaration-2002',
+  'kind': 'forb',
+  'slug': 'amsterdam-declaration-2002',
+  'summary': 'The democratic, defining statement of world humanism (Humanists International, '
+             'Noordwijkerhout 2002): ethical, rational, democratic, liberty with responsibility, '
+             'anti-dogmatic, creative, a way of life.',
+  'title': 'Amsterdam Declaration 2002 — the fundamentals of modern Humanism',
+  'topic': 'Humanism'},
+ {'external_url': 'https://humanists.international/case-of-concern/atheists-in-kenya-society',
+  'kind': 'legal',
+  'slug': 'aik-case-of-concern',
+  'summary': "Full history of AIK's registration, suspension and the 2022-24 court battle, "
+             'documented by Humanists International.',
+  'title': 'Atheists in Kenya Society — Humanists International case of concern',
+  'topic': 'Legal cases',
+  'year': 2024},
+ {'external_url': 'https://kenyalaw.org/akn/ke/act/2010/constitution',
+  'kind': 'forb',
+  'slug': 'constitution-of-kenya-forb',
+  'summary': 'Article 8 (no state religion), Article 27 (equality), Article 32 (freedom of '
+             'conscience, religion, belief and opinion), Article 33 (expression) and Article 36 '
+             '(association) — the constitutional foundations AIK defends.',
+  'title': 'Constitution of Kenya — freedom of religion or belief',
+  'topic': 'Constitution'},
+ {'external_url': 'https://humanists.international/what-we-do/freedom-of-thought-report/',
+  'kind': 'report',
+  'slug': 'freedom-of-thought-report',
+  'summary': 'The flagship global report recording discrimination against the non-religious, '
+             'including country data on Kenya.',
+  'title': 'Freedom of Thought Report (Humanists International)',
+  'topic': 'Reports'},
+ {'external_url': 'https://humanists.international/podcast-freedom-of-thought/',
+  'kind': 'media',
+  'slug': 'freedom-of-thought-podcast',
+  'summary': 'Weekly conversations on freedom of belief, expression and human rights worldwide '
+             'from Humanists International.',
+  'title': 'Freedom of Thought podcast',
+  'topic': 'Podcasts'},
+ {'external_url': 'https://humanists.international/what-we-do/advocacy/forb-good-practice-guide/',
+  'kind': 'forb',
+  'slug': 'forb-good-practice-guide',
+  'summary': 'Practical guidance for defending freedom of religion or belief — including the right '
+             'not to believe — in advocacy and litigation.',
+  'title': 'FoRB Good Practice Guide (Humanists International)',
+  'topic': 'FoRB resources'}]
+
 class Command(BaseCommand):
     help = "Seed editable homepage hero slides and draft About/philosophy sections (idempotent)."
 
@@ -43,7 +164,7 @@ class Command(BaseCommand):
             _, was = HeroSlide.objects.get_or_create(
                 page_key=spec["page_key"], sort_order=spec["sort_order"], defaults=spec)
             created += int(was)
-        for spec in SECTIONS + PAGE_INTROS:
+        for spec in SECTIONS + PAGE_INTROS + UPDATED_SECTIONS:
             obj, was = PageSection.objects.get_or_create(
                 page_key=spec["page_key"], section_key=spec["section_key"], defaults=spec)
             created += int(was)
@@ -55,7 +176,11 @@ class Command(BaseCommand):
                 if spec.get("heading"):
                     obj.heading = spec["heading"]
                 obj.save(update_fields=["is_draft", "is_active", "body", "heading", "updated_at"])
-        self.stdout.write(f"Created {created} CMS item(s). Draft sections need approval in the portal before they appear publicly.")
+        from apps.content.models import Resource
+        for spec in RESOURCE_SEEDS:
+            _, was = Resource.objects.get_or_create(slug=spec["slug"], defaults=spec)
+            created += int(was)
+        self.stdout.write(f"Created {created} CMS item(s) (hero slides, sections, resources).")
 
 
 PAGE_INTROS = [

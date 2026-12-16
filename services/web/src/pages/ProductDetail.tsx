@@ -1,26 +1,51 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { api } from "../api/client";
 import type { ShopProduct } from "../api/types";
 import { pollMessage, usePaymentPoll } from "../hooks/usePaymentPoll";
+import { addToCart, loadCart, onCartChange, saveCart, type CartItem } from "../shop/cart";
+
+function Stars({ value }: { value: number }) {
+  return <span className="stars" aria-label={`${value} stars`}>{"★".repeat(Math.max(0, Math.min(5, Math.round(value))))}{"☆".repeat(Math.max(0, 5 - Math.round(value)))}</span>;
+}
 
 export default function ProductDetail() {
   const slug = window.location.pathname.replace(/^\/shop\//, "").replace(/\/$/, "");
   const [product, setProduct] = useState<ShopProduct | null>(null);
   const [error, setError] = useState("");
   const [idx, setIdx] = useState(0);
-  const [quantity, setQuantity] = useState(1);
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
-  const [discountCode, setDiscountCode] = useState("");
-  const [discountSaved, setDiscountSaved] = useState(0);
+  const [buyQty, setBuyQty] = useState(1);
+  const [cart, setCart] = useState<CartItem[]>(() => loadCart());
+  const [added, setAdded] = useState(false);
+
+  // Checkout process state
+  const [coStep, setCoStep] = useState<1 | 2 | 3>(1);
+  const [coName, setCoName] = useState("");
+  const [coPhone, setCoPhone] = useState("");
+  const [coEmail, setCoEmail] = useState("");
+  const [coDiscount, setCoDiscount] = useState("");
+  const [coRefs, setCoRefs] = useState<string[]>([]);
+  const [coBusy, setCoBusy] = useState(false);
+  const poll = usePaymentPoll();
+
+  // Reviews
   const [reviews, setReviews] = useState<Record<string, unknown>[]>([]);
   const [reviewName, setReviewName] = useState("");
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewText, setReviewText] = useState("");
+
   const [related, setRelated] = useState<ShopProduct[]>([]);
-  const poll = usePaymentPoll();
+
+  useEffect(() => onCartChange(() => setCart(loadCart())), []);
+
+  useEffect(() => {
+    if (poll.state.phase === "paid" && coStep === 2) {
+      setCoStep(3);
+      saveCart([]);
+      setCart([]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [poll.state.phase]);
 
   useEffect(() => {
     api.getProduct(slug)
@@ -34,6 +59,8 @@ export default function ProductDetail() {
       .catch(() => setError("This product could not be found."));
   }, [slug]);
 
+  const subtotal = useMemo(() => cart.reduce((s, i) => s + i.price_ksh * i.qty, 0), [cart]);
+
   if (error) return <main className="narrow"><p className="error">{error}</p><p><a href="/shop">← Back to shop</a></p></main>;
   if (!product) return <main className="narrow"><p className="muted">Loading product…</p></main>;
 
@@ -42,24 +69,52 @@ export default function ProductDetail() {
     ...(product.image_url ? [product.image_url] : []),
   ].filter(Boolean) as string[];
   const cur = images[Math.min(idx, Math.max(0, images.length - 1))];
+  const discounted = product.active_discount_percent
+    ? Math.round(product.price_ksh * (1 - product.active_discount_percent / 100)) : null;
+  const unitPrice = discounted ?? product.price_ksh;
+  const ratingDist = [5, 4, 3, 2, 1].map((s) => ({
+    stars: s,
+    count: reviews.filter((r) => Number(r.rating) === s).length,
+  }));
 
-  async function checkout(e: React.FormEvent) {
-    e.preventDefault();
+  function addThisToCart(thenCheckout = false) {
+    if (!product) return;
+    const next = addToCart(
+      { kind: "product", id: product.id, name: product.name, price_ksh: unitPrice, image: images[0] },
+      buyQty,
+    );
+    setCart(next);
+    setAdded(true);
+    window.setTimeout(() => setAdded(false), 2500);
+    if (thenCheckout) {
+      document.getElementById("product-cart")?.scrollIntoView({ behavior: "smooth" });
+    }
+  }
+
+  async function pay() {
+    setCoBusy(true);
+    setError("");
     try {
-      const res = await api.shopCheckout({ product: product!.id, quantity, phone, email, name, discount_code: discountCode });
-      if (res.discount_amount_ksh) setDiscountSaved(res.discount_amount_ksh);
+      const res = await api.checkoutCart({
+        items: cart.map((i) => (i.kind === "bundle" ? { bundle: i.id, quantity: i.qty } : { product: i.id, quantity: i.qty })),
+        discount_code: coDiscount, phone: coPhone, email: coEmail, name: coName,
+      });
+      setCoRefs(res.references);
       poll.start(res.checkout_id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Checkout could not start.");
+    } finally {
+      setCoBusy(false);
     }
   }
 
   async function submitReview(e: React.FormEvent) {
     e.preventDefault();
+    if (!product) return;
     try {
-      await api.createReview({ product: product!.id, author_name: reviewName, rating: reviewRating, comment: reviewText });
+      await api.createReview({ product: product.id, author_name: reviewName, rating: reviewRating, comment: reviewText });
       setReviewText("");
-      const rev = await api.listReviews(product!.id);
+      const rev = await api.listReviews(product.id);
       setReviews(rev.results);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not submit review.");
@@ -69,6 +124,8 @@ export default function ProductDetail() {
   return (
     <main>
       <p><a href="/shop">← Back to shop</a></p>
+
+      {/* ── Product hero ─────────────────────────────────────────── */}
       <div className="product-detail-grid">
         <div>
           {cur && <img src={cur} alt={product.name} className="product-detail-img" />}
@@ -87,48 +144,187 @@ export default function ProductDetail() {
             ))}
           </div>
         </div>
-        <div>
-          <p className="muted">{product.category_name || "Shop"}</p>
+
+        <div className="form-card buy-panel">
+          <p className="muted product-card-cat">{product.category_name || "Shop"}</p>
           <h1>{product.name}</h1>
-          {product.avg_rating ? <p className="muted">★ {product.avg_rating} · {product.review_count} reviews</p> : null}
+          {product.avg_rating ? (
+            <p><Stars value={product.avg_rating} /> <span className="muted">{product.avg_rating} · {product.review_count} reviews</span></p>
+          ) : (
+            <p className="muted">No reviews yet — be the first below.</p>
+          )}
+          <p className="buy-price">
+            <strong className="big">KES {unitPrice.toLocaleString()}</strong>
+            {discounted && <><s className="muted"> KES {product.price_ksh.toLocaleString()}</s> <span className="product-discount-badge inline">-{product.active_discount_percent}%</span></>}
+          </p>
           <p>{product.description}</p>
-          <p><strong className="big">KES {product.price_ksh.toLocaleString()}</strong> {product.stock > 0 ? <span className="muted">· {product.stock} in stock</span> : <span className="muted">· out of stock</span>}</p>
-          <form onSubmit={checkout} className="form-card">
-            <label>Quantity<input type="number" min={1} max={20} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} /></label>
-            <label>Discount / offer code<input value={discountCode} onChange={(e) => setDiscountCode(e.target.value.toUpperCase())} placeholder="WELCOME10" /></label>
-            <label>Phone (M-Pesa) *<input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required /></label>
-            <label>Name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
-            <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-            {poll.state.phase !== "idle" && (
-              <p className="status" role="status">
-                {pollMessage(poll.state, `Asante! Your order is confirmed.${discountSaved ? ` You saved KES ${discountSaved.toLocaleString()}.` : ""}`)}
-              </p>
-            )}
-            <button type="submit" className="btn primary" disabled={product.stock === 0}>
-              {product.stock === 0 ? "Out of stock" : `Pay KES ${(product.price_ksh * quantity).toLocaleString()} with M-Pesa`}
+          <p className="muted">{product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}</p>
+
+          <label>
+            Quantity
+            <span className="qty-stepper">
+              <button type="button" className="btn small" onClick={() => setBuyQty(Math.max(1, buyQty - 1))}>−</button>
+              <input type="number" min={1} max={20} value={buyQty} onChange={(e) => setBuyQty(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} aria-label="Quantity" />
+              <button type="button" className="btn small" onClick={() => setBuyQty(Math.min(20, buyQty + 1))}>+</button>
+            </span>
+          </label>
+          <div className="cta-row">
+            <button type="button" className="btn" disabled={product.stock === 0} onClick={() => addThisToCart(false)}>
+              {added ? "Added ✓" : "Add to cart"}
             </button>
-          </form>
+            <button type="button" className="btn primary" disabled={product.stock === 0} onClick={() => addThisToCart(true)}>
+              Buy now — go to checkout
+            </button>
+          </div>
+          <ul className="buy-trust">
+            <li>🔒 Secure M-Pesa STK Push checkout</li>
+            <li>📦 Track your order &amp; shipment in My Orders</li>
+            <li>❤️ Every purchase funds AIK&apos;s mission</li>
+          </ul>
         </div>
       </div>
 
-      <section>
+      {/* ── Cart & checkout process ──────────────────────────────── */}
+      <div className="product-commerce-grid" id="product-cart">
+        <section className="form-card" aria-label="Your cart">
+          <h2>Your cart {cart.length ? `(${cart.reduce((s, i) => s + i.qty, 0)})` : ""}</h2>
+          {cart.length === 0 ? (
+            <p className="muted">Your cart is empty — use <strong>Add to cart</strong> above (or in the shop) and it will appear here.</p>
+          ) : (
+            <>
+              {cart.map((item) => (
+                <div key={`${item.kind}-${item.id}`} className="cart-row">
+                  {item.image && <img src={item.image} alt="" className="cart-thumb" />}
+                  <div className="cart-row-main">
+                    <strong>{item.name}</strong>
+                    <small className="muted">KES {item.price_ksh.toLocaleString()} · {item.kind}</small>
+                  </div>
+                  <span className="cart-qty">
+                    <button type="button" className="btn small" onClick={() => saveCart(cart.map((c) => (c === item ? { ...c, qty: Math.max(1, c.qty - 1) } : c)))}>−</button>
+                    {item.qty}
+                    <button type="button" className="btn small" onClick={() => saveCart(cart.map((c) => (c === item ? { ...c, qty: Math.min(20, c.qty + 1) } : c)))}>+</button>
+                  </span>
+                  <strong>KES {(item.price_ksh * item.qty).toLocaleString()}</strong>
+                  <button type="button" className="linklike" onClick={() => saveCart(cart.filter((c) => c !== item))}>Remove</button>
+                </div>
+              ))}
+              <p><strong>Subtotal: KES {subtotal.toLocaleString()}</strong></p>
+            </>
+          )}
+        </section>
+
+        <section className="form-card checkout-process" aria-label="Checkout process">
+          <h2>Checkout</h2>
+          <ol className="steps checkout-steps">
+            <li className={coStep === 1 ? "active" : coStep > 1 ? "done" : ""}>1. Details</li>
+            <li className={coStep === 2 ? "active" : coStep > 2 ? "done" : ""}>2. Payment</li>
+            <li className={coStep === 3 ? "active" : ""}>3. Confirmation</li>
+          </ol>
+
+          {coStep === 1 && (
+            <>
+              <label>Full name<input value={coName} onChange={(e) => setCoName(e.target.value)} placeholder="Name for the order" /></label>
+              <label>Phone (M-Pesa) *<input inputMode="tel" value={coPhone} onChange={(e) => setCoPhone(e.target.value)} placeholder="07…" /></label>
+              <label>Email (for order updates)<input type="email" value={coEmail} onChange={(e) => setCoEmail(e.target.value)} /></label>
+              <label>Discount / offer code<input value={coDiscount} onChange={(e) => setCoDiscount(e.target.value.toUpperCase())} placeholder="WELCOME10" /></label>
+              {error && <p className="error">{error}</p>}
+              <button
+                type="button" className="btn primary" disabled={!cart.length}
+                onClick={() => {
+                  if (!coPhone.trim()) { setError("Enter your M-Pesa phone number to continue."); return; }
+                  setError(""); setCoStep(2);
+                }}
+              >
+                Review &amp; pay — KES {subtotal.toLocaleString()}
+              </button>
+            </>
+          )}
+
+          {coStep === 2 && (
+            <>
+              <div className="order-summary">
+                {cart.map((i) => (
+                  <p key={`${i.kind}-${i.id}`}>{i.name} × {i.qty} <strong>KES {(i.price_ksh * i.qty).toLocaleString()}</strong></p>
+                ))}
+                {coDiscount && <p className="muted">Discount code: {coDiscount} (applied by the server at payment)</p>}
+                <p><strong>Total: KES {subtotal.toLocaleString()}</strong></p>
+              </div>
+              <p className="muted">We&apos;ll send an M-Pesa STK Push to {coPhone} — enter your PIN to complete the order in one payment.</p>
+              {poll.state.phase !== "idle" && (
+                <p className="status" role="status">{pollMessage(poll.state, "Payment confirmed — thank you!")}</p>
+              )}
+              {error && <p className="error">{error}</p>}
+              <div className="cta-row">
+                <button type="button" className="btn" onClick={() => setCoStep(1)}>Back</button>
+                <button type="button" className="btn primary" disabled={coBusy || poll.state.phase === "waiting"} onClick={() => void pay()}>
+                  {poll.state.phase === "waiting" ? "Waiting for M-Pesa…" : "Pay with M-Pesa"}
+                </button>
+                {poll.state.phase === "failed" && (
+                  <button type="button" className="btn" onClick={() => void pay()}>Resend STK Push</button>
+                )}
+              </div>
+            </>
+          )}
+
+          {coStep === 3 && (
+            <div className="checkout-done">
+              <h3>Asante sana! 🎉</h3>
+              <p>Your order{coRefs.length > 1 ? "s" : ""} {coRefs.join(", ")} {coRefs.length > 1 ? "are" : "is"} confirmed — a receipt is on its way by SMS/email.</p>
+              <div className="cta-row">
+                <a className="btn primary" href="/shop?orders=1">Track my orders &amp; shipment</a>
+                <a className="btn" href="/shop">Continue shopping</a>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* ── Reviews (own section) ────────────────────────────────── */}
+      <section className="reviews-section" id="reviews">
         <h2>Reviews</h2>
-        {reviews.length === 0 && <p className="muted">No reviews yet — be the first.</p>}
-        {reviews.map((r) => (
-          <div key={String(r.id)} className="thread-msg">
-            <strong>{String(r.author_name)} · {"★".repeat(Number(r.rating ?? 0))}</strong>
-            {Boolean(r.is_verified_purchase) && <span className="muted"> (verified purchase)</span>}
-            <p>{String(r.comment ?? "")}</p>
+        <div className="reviews-summary">
+          <div className="reviews-score">
+            <span className="big">{product.avg_rating ?? "—"}</span>
+            {product.avg_rating ? <Stars value={product.avg_rating} /> : null}
+            <p className="muted">{product.review_count ?? 0} reviews</p>
           </div>
+          <div className="reviews-bars">
+            {ratingDist.map((d) => (
+              <div key={d.stars} className="bar-row">
+                <span className="bar-label">{d.stars}★</span>
+                <span className="bar-track"><span className="bar-fill" style={{ width: `${reviews.length ? (100 * d.count) / reviews.length : 0}%` }} /></span>
+                <strong>{d.count}</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {reviews.length === 0 && <p className="muted">No reviews yet — be the first to share yours after purchase.</p>}
+        {reviews.map((r) => (
+          <article key={String(r.id)} className="review-card">
+            <div className="review-head">
+              <span className="chat-avatar" data-hue={String(r.author_name ?? "").length % 5}>
+                {String(r.author_name ?? "?").slice(0, 2).toUpperCase()}
+              </span>
+              <div>
+                <strong>{String(r.author_name)}</strong>
+                <span className="muted"> · <Stars value={Number(r.rating ?? 0)} /></span>
+                {Boolean(r.is_verified_purchase) && <span className="verified-badge">✓ Verified purchase</span>}
+              </div>
+            </div>
+            <p>{String(r.comment ?? "")}</p>
+          </article>
         ))}
-        <form onSubmit={submitReview} className="form-card">
+
+        <form onSubmit={submitReview} className="form-card review-form">
+          <h3>Write a review</h3>
           <label>Your name<input value={reviewName} onChange={(e) => setReviewName(e.target.value)} required /></label>
           <label>Rating
             <select value={reviewRating} onChange={(e) => setReviewRating(Number(e.target.value))}>
               {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} stars</option>)}
             </select>
           </label>
-          <label>Review<textarea rows={2} value={reviewText} onChange={(e) => setReviewText(e.target.value)} /></label>
+          <label>Review<textarea rows={3} value={reviewText} onChange={(e) => setReviewText(e.target.value)} placeholder="What did you think of the quality, fit, delivery?" /></label>
           <button type="submit" className="btn small">Submit review</button>
         </form>
       </section>
@@ -136,17 +332,24 @@ export default function ProductDetail() {
       {related.length > 0 && (
         <section>
           <h2>You may also like</h2>
-          <div className="card-grid">
+          <div className="shop-grid">
             {related.map((r) => (
-              <article key={r.id}>
-                <h3><a href={`/shop/${r.slug}`}>{r.name}</a></h3>
-                <p>KES {r.price_ksh.toLocaleString()}</p>
+              <article key={r.id} className="product-card">
+                <a href={`/shop/${r.slug}`} className="product-card-imgwrap">
+                  {(r.images?.[0]?.file || r.images?.[0]?.external_url || r.image_url) ? (
+                    <img src={r.images?.[0]?.file || r.images?.[0]?.external_url || r.image_url} alt={r.name} />
+                  ) : <span className="product-card-placeholder">AIK</span>}
+                </a>
+                <div className="product-card-body">
+                  <h3><a href={`/shop/${r.slug}`}>{r.name}</a></h3>
+                  <p><strong>KES {r.price_ksh.toLocaleString()}</strong></p>
+                </div>
               </article>
             ))}
           </div>
         </section>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && poll.state.phase === "idle" && coStep === 1 && <p className="error">{error}</p>}
     </main>
   );
 }

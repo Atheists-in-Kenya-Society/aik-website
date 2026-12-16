@@ -57,10 +57,10 @@ export default function Resources() {
       <div className="card-grid">
         {resources.map((r) => (
           <article key={r.id} className="media-card">
-            <p className="muted">
-              {r.kind.toUpperCase()}
-              {r.year ? ` · ${r.year}` : ""}
-              {r.topic ? ` · ${r.topic}` : ""}
+            <p className="resource-chips">
+              <span className="chip chip-kind">{r.kind.replace(/_/g, " ")}</span>
+              {r.year ? <span className="chip">{r.year}</span> : null}
+              {r.topic ? <span className="chip">{r.topic}</span> : null}
             </p>
             <h2>{r.title}</h2>
             <p>{r.summary}</p>

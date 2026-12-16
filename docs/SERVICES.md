@@ -399,3 +399,17 @@ per-message from the outbox; members carry an optional staff-set
   (`EMAIL_HOST/PORT/USER/PASSWORD`, TLS on 587 / SSL on 465) auto-select
   the SMTP backend when `EMAIL_HOST` is set. Compose passes `.env`
   into the API container via `env_file`.
+
+## Researched public content
+
+The About page (`/about`) and Home carry researched, source-linked
+sections: the seven Amsterdam Declaration (2002) fundamentals, AIK's
+milestones (2016 registration under Cap 108, suspension quashed,
+2017 Humanists International associate membership, Sep 2022
+deregistration petition dismissed Dec 2024, Oct 2025 UN Human Rights
+Council statement), the relevant Constitution articles (8, 27, 32, 33,
+36), and Humanists International resources (Case of Concern, Freedom
+of Thought Report/podcast, FoRB Good Practice Guide) — most seeded via
+`seed_cms_content` as CMS sections/resources staff can edit in
+Portal → Pages & Hero. Note: list filtering/search across the API
+requires `django-filter` (installed; `DEFAULT_FILTER_BACKENDS`).

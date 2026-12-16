@@ -163,7 +163,11 @@ export default function Events() {
       {error && <p className="error">{error}</p>}
       <div className="card-grid">
         {events.map((ev) => (
-          <article key={ev.id}>
+          <article key={ev.id} className="event-card">
+            <div className="event-date-badge" aria-hidden="true">
+              <strong>{new Date(ev.next_occurrence_at ?? ev.starts_at).getDate()}</strong>
+              <span>{new Date(ev.next_occurrence_at ?? ev.starts_at).toLocaleString([], { month: "short" }).toUpperCase()}</span>
+            </div>
             <h2><a href={`/events/${ev.slug}`}>{ev.title}</a></h2>
             <p>
               <strong>{new Date(ev.starts_at).toLocaleString()}</strong>
@@ -187,6 +191,11 @@ export default function Events() {
                   : ` · ${ev.spots_left} spot(s) left`
                 : ""}
             </p>
+            {ev.capacity > 0 && (
+              <div className="spots-bar" aria-label={`${ev.confirmed_count ?? 0} of ${ev.capacity} spots filled`}>
+                <span style={{ width: `${Math.min(100, (100 * (ev.confirmed_count ?? 0)) / ev.capacity)}%` }} />
+              </div>
+            )}
             <div className="cta-row">
               <button type="button" className="btn primary" onClick={() => setRsvpFor(ev)}>
                 RSVP{ev.price_ksh ? ` — KES ${ev.price_ksh.toLocaleString()}` : ""}

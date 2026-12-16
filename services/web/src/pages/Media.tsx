@@ -103,7 +103,12 @@ export default function Media() {
       <div className="card-grid">
         {visible.map((i) => (
           <article key={i.slug} className="media-card">
-            {i.image_url && <img src={i.image_url} alt="" className="media-card-img" />}
+            {i.image_url && (
+              <span className="media-thumb">
+                <img src={i.image_url} alt="" className="media-card-img" />
+                <span className="media-play-badge" aria-hidden="true">▶</span>
+              </span>
+            )}
             <p className="muted">
               {i.kind.replace(/_/g, " ")} · {i.origin === "created" ? "AIK created" : "AIK endorses"}
               {i.access === "members" ? " · members" : ""}

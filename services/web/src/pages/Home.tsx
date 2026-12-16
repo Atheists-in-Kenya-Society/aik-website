@@ -140,6 +140,32 @@ export default function Home({ go }: { go: (p: Page) => void }) {
         </div>
       </section>
 
+      <section className="impact-strip" aria-label="AIK milestones">
+        {[
+          ["2016", "Registered", "First non-religious society in Kenya"],
+          ["2", "Court victories", "Suspension quashed · deregistration dismissed"],
+          ["2017", "Global member", "Associate of Humanists International"],
+          ["52 + 26", "Meetups a year", "Weekly online · fortnightly in person"],
+        ].map(([big, label, sub]) => (
+          <div key={label} className="impact-stat">
+            <span className="impact-big">{big}</span>
+            <strong>{label}</strong>
+            <small>{sub}</small>
+          </div>
+        ))}
+      </section>
+
+      <section className="form-card constitution-strip">
+        <h2>“There shall be no State religion.”</h2>
+        <p>
+          Article 8 of Kenya&apos;s Constitution makes Kenya a secular state, and Article 32 guarantees
+          freedom of conscience, religion, thought, belief and opinion to <em>every</em> person — including
+          the freedom not to believe. AIK exists to make that promise real: in courtrooms, in policy,
+          and in everyday community life.
+        </p>
+        <p><a href="/about">Read the constitutional foundations →</a> · <a href="/resources">Explore the legal library →</a></p>
+      </section>
+
       <section className="form-card">
         <h2>Our story</h2>
         <p>
