@@ -155,6 +155,77 @@ RESOURCE_SEEDS = [{'external_url': 'https://humanists.international/policy/amste
   'title': 'FoRB Good Practice Guide (Humanists International)',
   'topic': 'FoRB resources'}]
 
+UPDATED_SECTIONS += [{'body': 'AIK exists because in Kenya, saying “I do not believe” can still cost people their '
+          'safety, their livelihoods and their legal standing. We defend a secular state — not '
+          'against religion, but against religion *in power*: compulsory, unaccountable and '
+          'privileged. Freedom of religion or belief protects everyone equally, and that '
+          'protection is strongest when no faith is established above others.',
+  'heading': 'Why AIK exists',
+  'is_draft': False,
+  'page_key': 'why',
+  'section_key': 'intro'}]
+RESOURCE_SEEDS += [{'external_url': 'https://www.pewresearch.org/religion/2025/06/09/how-the-global-religious-landscape-changed-from-2010-to-2020/',
+  'kind': 'report',
+  'slug': 'pew-global-religious-landscape-2025',
+  'summary': 'Christians 28.8% (2.3B), Muslims 25.6% (2.0B, fastest-growing), unaffiliated 24.2% '
+             '(1.9B, third-largest category, growing mainly through switching).',
+  'title': 'How the Global Religious Landscape Changed, 2010–2020 (Pew Research Center, 2025)',
+  'topic': 'Demographics',
+  'year': 2025},
+ {'external_url': 'https://www.pewresearch.org/religion/feature/-religious-composition-by-country-2010-2020/',
+  'kind': 'report',
+  'slug': 'pew-kenya-religious-composition',
+  'summary': 'Kenya 2020: Christians 85.7% (44.7m), Muslims 10.9% (5.7m), other religions 1.7%, '
+             'religiously unaffiliated 1.6% (~840,000 people).',
+  'title': 'Religious Composition by Country: Kenya (Pew, 2025)',
+  'topic': 'Demographics',
+  'year': 2025},
+ {'external_url': 'https://www.knbs.or.ke/reports/kdhs-2022/',
+  'kind': 'report',
+  'slug': 'kdhs-2022-gbv-fgm',
+  'summary': '34% of women 15–49 have experienced physical violence since age 15; 41% of '
+             'ever-partnered women report intimate-partner violence; FGM at 15% of women 15–49, '
+             'and 96% of those who heard of FGM do not believe their religion requires it.',
+  'title': 'Kenya Demographic and Health Survey 2022 — violence & FGM (KNBS)',
+  'topic': 'GBV & FGM',
+  'year': 2023},
+ {'external_url': 'https://www.childabuseroyalcommission.gov.au/religious-institutions',
+  'kind': 'report',
+  'slug': 'australia-royal-commission-abuse',
+  'summary': '4,444 claimants against Catholic Church authorities (1980–2015); about 7% of '
+             'Catholic priests accused since the 1950s — a landmark study in institutional '
+             'accountability failure.',
+  'title': 'Royal Commission into Institutional Responses to Child Sexual Abuse (Australia, 2017)',
+  'topic': 'Abuse & accountability',
+  'year': 2017},
+ {'external_url': 'https://www.bbc.com/news/articles/cm5yne5984l0o',
+  'kind': 'legal',
+  'slug': 'shakahola-verdicts-2026',
+  'summary': 'Paul Mackenzie convicted of murdering 190 children and one adult and sentenced to '
+             "200 years, with further manslaughter convictions — the case that forced Kenya's "
+             'church-regulation debate.',
+  'title': 'Shakahola: Mackenzie convicted over 191 deaths (2026 reporting)',
+  'topic': 'Shakahola',
+  'year': 2026},
+ {'external_url': 'https://primecs.go.ke/sites/default/files/THE%20RELIGIOUS%20ORGANIZATIONS%20POLICY%2C%202024.pdf',
+  'kind': 'legal',
+  'slug': 'kenya-religious-organisations-policy-2024',
+  'summary': 'Post-Shakahola policy framework following the presidential taskforce: '
+             'self-regulation plus government oversight, transparency and protection of religious '
+             'freedom.',
+  'title': 'Religious Organisations Policy, 2024 (Kenya)',
+  'topic': 'Church regulation',
+  'year': 2024},
+ {'external_url': 'https://www.sciencedirect.com/science/article/pii/S2590136222001012',
+  'kind': 'report',
+  'slug': 'religiosity-vaccination-study-2022',
+  'summary': 'Across 23 global regions, higher religiosity/spirituality was associated with lower '
+             'vaccination rates — evidence that faith framing can impede public-health uptake '
+             '(association, not individual causation).',
+  'title': 'Spirituality, religiosity and COVID-19 vaccination rates (2022 study)',
+  'topic': 'Science & health',
+  'year': 2022}]
+
 class Command(BaseCommand):
     help = "Seed editable homepage hero slides and draft About/philosophy sections (idempotent)."
 

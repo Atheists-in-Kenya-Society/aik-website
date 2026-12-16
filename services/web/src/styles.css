@@ -754,3 +754,10 @@ main.wide-page { max-width: 1180px; }
 .impact-stat small { color: var(--muted); }
 .constitution-strip { border-left: 6px solid var(--brand-orange); }
 @media (max-width: 640px) { .timeline li { grid-template-columns: 1fr; gap: .15rem; } }
+
+/* ==== Why AIK evidence page ==== */
+.args-table td { vertical-align: top; min-width: 200px; }
+.transparency-box { border-left: 6px solid var(--brand-navy); }
+.transparency-box li { margin: .45rem 0; line-height: 1.55; }
+.refs-list { line-height: 2; }
+.refs-list a { color: var(--brand-orange-dark); font-weight: 600; }

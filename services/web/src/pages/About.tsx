@@ -14,6 +14,7 @@ export default function About() {
       </section>
 
       <CmsSections pageKey="about" />
+      <p><a className="btn primary" href="/why">Why AIK exists — the evidence, honestly stated →</a></p>
 
       <section>
         <h2>The seven fundamentals of modern humanism</h2>

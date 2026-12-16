@@ -21,12 +21,13 @@ import ProductDetail from "./pages/ProductDetail";
 import Resources from "./pages/Resources";
 import Shop from "./pages/Shop";
 import Team from "./pages/Team";
+import WhyAik from "./pages/WhyAik";
 import { getConsent, setConsent, trackPageView } from "./tracking/tracker";
 
 export type Page =
   | "home" | "join" | "donate" | "events" | "petitions" | "media"
   | "resources" | "team" | "about" | "news" | "article" | "shop" | "contact" | "portal" | "admin"
-  | "eventDetail" | "productDetail" | "mediaDetail" | "petitionDetail";
+  | "eventDetail" | "productDetail" | "mediaDetail" | "petitionDetail" | "why";
 
 /** Real URL paths (served by nginx SPA fallback). Staff portal = /staff. */
 const PATHS: Record<Page, string> = {
@@ -49,6 +50,7 @@ const PATHS: Record<Page, string> = {
   productDetail: "/shop",
   mediaDetail: "/media",
   petitionDetail: "/petitions",
+  why: "/why",
 };
 
 const NAV: { id: Page; label: string }[] = [
@@ -59,6 +61,7 @@ const NAV: { id: Page; label: string }[] = [
   { id: "media", label: "Media Library" },
   { id: "resources", label: "Resources" },
   { id: "about", label: "About" },
+  { id: "why", label: "Why AIK" },
   { id: "team", label: "Team" },
   { id: "news", label: "News & Blog" },
   { id: "shop", label: "Shop" },
@@ -139,6 +142,7 @@ export default function App() {
       {page === "resources" && <Resources />}
       {page === "team" && <Team />}
       {page === "about" && <About />}
+      {page === "why" && <WhyAik />}
       {page === "news" && <News />}
       {page === "article" && <ArticleDetail />}
       {page === "eventDetail" && <EventDetail />}

@@ -413,3 +413,18 @@ of Thought Report/podcast, FoRB Good Practice Guide) — most seeded via
 `seed_cms_content` as CMS sections/resources staff can edit in
 Portal → Pages & Hero. Note: list filtering/search across the API
 requires `django-filter` (installed; `DEFAULT_FILTER_BACKENDS`).
+
+## Why AIK Exists (researched evidence page)
+
+`/why` is a source-linked evidence page: Kenyan cases (Shakahola
+convictions, Religious Organisations Policy 2024, the Ndichu
+deregistration petition dismissed Dec 2024), harm evidence (Royal
+Commission abuse data, KDHS 2022 GBV/FGM with the nuance that 96%
+say religion does not require FGM, religiosity–vaccination
+association studies, slavery/divine-command critique), benefits
+without belief (Pew happiness research, secular-nation wellbeing),
+Pew 2025 demographics for Kenya (85.7% Christian, 10.9% Muslim,
+1.6% unaffiliated ≈840k) and the world (unaffiliated 24.2% and
+growing via switching), a for-and-against steelmanned arguments
+table, and a transparency box on standpoint, biases and limits.
+Matching research resources are seeded into the library.

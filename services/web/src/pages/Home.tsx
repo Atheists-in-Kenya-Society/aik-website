@@ -163,7 +163,7 @@ export default function Home({ go }: { go: (p: Page) => void }) {
           the freedom not to believe. AIK exists to make that promise real: in courtrooms, in policy,
           and in everyday community life.
         </p>
-        <p><a href="/about">Read the constitutional foundations →</a> · <a href="/resources">Explore the legal library →</a></p>
+        <p><a href="/about">Read the constitutional foundations →</a> · <a href="/why">Why AIK exists, with sources →</a> · <a href="/resources">Explore the legal library →</a></p>
       </section>
 
       <section className="form-card">
