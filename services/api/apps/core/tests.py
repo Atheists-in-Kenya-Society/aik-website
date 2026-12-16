@@ -220,3 +220,29 @@ class MandatoryTotpAllStaffTests(TestCase):
         c = APIClient(); c.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
         blocked = c.get("/api/memberships/")
         self.assertEqual(blocked.status_code, 403, blocked.content)
+
+
+class ApiDocsLockdownTests(TestCase):
+    """Schema/Swagger must never be public — staff (is_staff) only."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.member = User.objects.create_user("plainmember", "m@x.co.ke", "password12345")
+        self.staff = User.objects.create_user("devstaff", "dev@x.co.ke", "password12345")
+        self.staff.is_staff = True
+        self.staff.save()
+
+    def test_anonymous_blocked(self):
+        c = APIClient()
+        self.assertIn(c.get("/api/schema/").status_code, (401, 403))
+        self.assertIn(c.get("/api/docs/").status_code, (401, 403))
+
+    def test_non_staff_member_blocked(self):
+        c = APIClient()
+        c.force_authenticate(user=self.member)
+        self.assertIn(c.get("/api/schema/").status_code, (401, 403))
+
+    def test_staff_allowed(self):
+        c = APIClient()
+        c.force_authenticate(user=self.staff)
+        self.assertEqual(c.get("/api/schema/").status_code, 200)

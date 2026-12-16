@@ -1772,7 +1772,6 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
               <section className="form-card">
                 <h3>Quick links &amp; operations</h3>
                 <ul>
-                  <li><a href="/api/docs/" target="_blank" rel="noreferrer">API documentation (Swagger)</a></li>
                   <li><a href="https://www.atheistsinkenya.org/wp-admin/" target="_blank" rel="noreferrer">Legacy WordPress admin (while migrating)</a></li>
                   <li>Seed data: <code>docker compose exec api python manage.py seed_roles</code> · <code>seed_funds</code></li>
                   <li>Jobs: <code>send_event_reminders</code> (hourly), <code>send_renewal_reminders</code> (daily), <code>weekly_digest</code>, <code>monthly_report</code>, <code>generate_recurring_events</code></li>

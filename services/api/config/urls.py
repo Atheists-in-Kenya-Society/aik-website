@@ -3,6 +3,7 @@ from django.http import JsonResponse
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.authtoken.views import obtain_auth_token
+from rest_framework.permissions import IsAdminUser
 from apps.core import staff_auth
 
 
@@ -11,7 +12,6 @@ def health(_request):
         "service": "aik-api", "status": "ok", "version": "1.0",
         "services": ["payments", "memberships", "events", "notifications",
                      "content", "shop", "analytics"],
-        "docs": "/api/docs/",
     })
 
 
@@ -26,8 +26,9 @@ urlpatterns = [
     path("api/auth/staff/invites/accept/", staff_auth.StaffInviteAcceptView.as_view(), name="staff-invite-accept"),
     path("api/auth/staff/security/", staff_auth.StaffSecurityView.as_view(), name="staff-security"),
     path("api/auth/staff/directory/", staff_auth.StaffDirectoryView.as_view(), name="staff-directory"),
-    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
-    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    # API schema/docs are staff-only (is_staff) — never linked from the public site.
+    path("api/schema/", SpectacularAPIView.as_view(permission_classes=[IsAdminUser]), name="schema"),
+    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema", permission_classes=[IsAdminUser]), name="swagger-ui"),
     path("api/payments/", include("apps.payments.urls")),
     path("api/memberships/", include("apps.memberships.urls")),
     path("api/events/", include("apps.events.urls")),

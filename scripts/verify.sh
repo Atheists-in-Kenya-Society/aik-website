@@ -24,7 +24,11 @@ check() { # name, url, expected-substring
   if [[ "$body" == *"$3"* ]]; then echo "PASS  $1"; else echo "FAIL  $1: $body" | head -c 300; exit 1; fi
 }
 check "api health"        "http://localhost:8000/api/health/"        "aik-api"
-check "openapi schema"    "http://localhost:5173/api/schema/"        "Atheists In Kenya"
+# API schema/docs are staff-only: anonymous must NOT get them.
+schema_code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5173/api/schema/)
+if [[ "$schema_code" == "401" || "$schema_code" == "403" ]]; then echo "PASS  api schema locked for anonymous ($schema_code)"; else echo "FAIL  api schema exposed to anonymous ($schema_code)"; exit 1; fi
+docs_code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5173/api/docs/)
+if [[ "$docs_code" == "401" || "$docs_code" == "403" ]]; then echo "PASS  api docs locked for anonymous ($docs_code)"; else echo "FAIL  api docs exposed to anonymous ($docs_code)"; exit 1; fi
 check "logo served"       "http://localhost:5173/aik-logo.png"       "" || true
 curl -fs http://localhost:5173/aik-logo.png >/dev/null && echo "PASS  logo bytes"
 check "events list"       "http://localhost:5173/api/events/events/" "count"

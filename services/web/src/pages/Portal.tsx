@@ -53,7 +53,14 @@ export default function Portal() {
   }
 
   useEffect(() => {
-    if (authed) void loadProfile();
+    if (!authed) return;
+    void loadProfile();
+    // Eagerly load every hub tab so badges/counts are correct immediately
+    // and content is already there when a tab is opened.
+    api.meOrders().then((r) => setOrders(r.results)).catch(() => undefined);
+    api.meNotifications().then((r) => setNotifs(r.results)).catch(() => undefined);
+    api.meActivity().then(setActivity).catch(() => undefined);
+    api.meEnquiries().then((r) => setEnquiries(r.results)).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authed]);
 
@@ -278,7 +285,7 @@ export default function Portal() {
                 <strong>{String(n.subject || n.channel)}</strong>
                 <small className="muted">{String(n.channel)} · {n.created_at ? new Date(String(n.created_at)).toLocaleString() : ""}</small>
               </div>
-              <p>{String(n.body ?? "").slice(0, 400)}</p>
+              <p className="notif-body">{String(n.body ?? "").length > 600 ? `${String(n.body).slice(0, 600)}…` : String(n.body ?? "")}</p>
             </article>
           ))}
         </section>

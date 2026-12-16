@@ -101,24 +101,29 @@ export default function Media() {
       <div className="card-grid">
         {visible.map((i) => (
           <article key={i.slug} className="media-card">
-            {i.image_url && (
-              <span className="media-thumb">
+            <span className="media-thumb">
+              {i.image_url ? (
                 <img src={i.image_url} alt="" className="media-card-img" />
-                <span className="media-play-badge" aria-hidden="true">▶</span>
-              </span>
-            )}
-            <p className="muted">
-              {i.kind.replace(/_/g, " ")} · {i.origin === "created" ? "AIK created" : "AIK endorses"}
-              {i.access === "members" ? " · members" : ""}
-              {i.duration_minutes ? ` · ${i.duration_minutes} min` : ""}
-            </p>
-            <h2><a href={`/media/${i.slug}`}>{i.title}</a></h2>
-            {i.creator && <p className="muted">by {i.creator}</p>}
-            <p className="media-card-desc">{i.description}</p>
-            <button className="btn primary" onClick={() => void play(i)}>Watch / listen / read</button>
-            {i.origin === "created" && (
-              <p className="muted">Enjoying AIK media? <a href="/donate">Support our media team →</a></p>
-            )}
+              ) : (
+                <span className="media-thumb-placeholder" aria-hidden="true">{i.kind.replace(/_/g, " ").slice(0, 1).toUpperCase()}</span>
+              )}
+              <span className="media-kind-badge">{i.kind.replace(/_/g, " ")}</span>
+              {i.access === "members" && <span className="media-members-badge">Members</span>}
+              <span className="media-play-badge" aria-hidden="true">▶</span>
+            </span>
+            <div className="media-card-body">
+              <h2 className="media-card-title"><a href={`/media/${i.slug}`}>{i.title}</a></h2>
+              <p className="muted media-card-meta">
+                {i.creator ? `by ${i.creator} · ` : ""}
+                {i.origin === "created" ? "AIK created" : "AIK endorses"}
+                {i.duration_minutes ? ` · ${i.duration_minutes} min` : ""}
+              </p>
+              <p className="media-card-desc">{i.description}</p>
+              <button type="button" className="btn primary media-card-cta" onClick={() => void play(i)}>▶ Watch / listen / read</button>
+              {i.origin === "created" && (
+                <p className="muted media-card-support">Enjoying AIK media? <a href="/donate">Support our media team →</a></p>
+              )}
+            </div>
           </article>
         ))}
       </div>

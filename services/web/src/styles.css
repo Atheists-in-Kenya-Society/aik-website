@@ -797,3 +797,47 @@ main.wide-page { max-width: 1180px; }
 .article-card-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .media-card-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 720px) { .list-page .filter-tabs { top: 92px; } }
+
+/* ==== Media cards: full-bleed tile redesign (2026-12) ==== */
+.media-card { padding: 0 !important; }
+.media-thumb { position: relative; display: block; overflow: hidden; background: linear-gradient(135deg, var(--brand-navy), #33246e); }
+.media-card-img { width: 100%; aspect-ratio: 16/10; object-fit: cover; display: block; border-radius: 0; margin: 0; }
+.media-thumb-placeholder {
+  display: grid; place-items: center; aspect-ratio: 16/10; width: 100%;
+  font-size: 3rem; font-weight: 800; color: var(--brand-orange);
+  background: linear-gradient(135deg, var(--brand-navy), #33246e);
+}
+.media-kind-badge {
+  position: absolute; top: .6rem; left: .6rem; background: var(--brand-navy); color: #fff;
+  font-weight: 700; font-size: .75rem; text-transform: capitalize;
+  padding: .28rem .65rem; border-radius: 999px; box-shadow: 0 4px 12px rgba(26,17,75,.35);
+}
+.media-members-badge {
+  position: absolute; top: .6rem; right: .6rem; background: var(--brand-orange); color: var(--brand-navy);
+  font-weight: 800; font-size: .75rem; padding: .28rem .65rem; border-radius: 999px;
+}
+.media-card-body { padding: 1rem 1.1rem 1.2rem; display: flex; flex-direction: column; gap: .35rem; flex: 1; }
+.media-card-title { font-size: 1.08rem; line-height: 1.35; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.media-card-title a { color: inherit; text-decoration: none; }
+.media-card-title a:hover { color: var(--brand-orange-dark); }
+.media-card-meta { margin: 0; font-size: .85rem; }
+.media-card-desc { margin: 0; flex: 1; }
+.media-card-cta { margin-top: .6rem; width: 100%; }
+.media-card-support { font-size: .82rem; margin: .5rem 0 0; }
+
+/* ==== Article & petition cards: full-bleed covers ==== */
+.article-card { padding: 0 !important; overflow: hidden; }
+.article-card-img { border-radius: 0; margin: 0; display: block; }
+.article-card-link { padding: 0 1.1rem 1.1rem; }
+.article-card-kicker { text-transform: uppercase; letter-spacing: .05em; font-size: .75rem; font-weight: 800; margin: .8rem 0 .3rem; }
+.article-card h2 { font-size: 1.12rem; line-height: 1.35; margin: .2rem 0 .5rem; }
+.petition-card { padding: 0 !important; overflow: hidden; }
+.petition-card img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; border-radius: 0 !important; }
+.petition-card h2, .petition-card p, .petition-card .progress { margin-left: 1.1rem; margin-right: 1.1rem; }
+.petition-card .btn { margin: 0 1.1rem 1.1rem; }
+
+/* ==== Member portal: nothing may run outside its card ==== */
+.mail-card, .order-card, .thread-msg { overflow-wrap: anywhere; min-width: 0; }
+.mail-card p, .thread-msg p { overflow-wrap: anywhere; white-space: pre-wrap; }
+.mail-card-head strong { overflow-wrap: anywhere; min-width: 0; }
+.notif-body { margin: .4rem 0 0; }

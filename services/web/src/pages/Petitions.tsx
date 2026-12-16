@@ -32,7 +32,7 @@ export default function Petitions() {
       {error && <p className="error">{error}</p>}
       <div className="card-grid">
         {petitions.map((p) => (
-          <article key={p.slug}>
+          <article key={p.slug} className="petition-card">
             {p.image_url && <a href={`/petitions/${p.slug}`} aria-label={`Open petition: ${p.title}`}><img src={p.image_url} alt="" style={{ maxWidth: "100%", borderRadius: 8 }} /></a>}
             <h2><a href={`/petitions/${p.slug}`}>{p.title}</a></h2>
             <p>{p.summary}</p>

@@ -166,8 +166,7 @@ export default function App() {
         </p>
         <p className="muted">Dedicated to equality for atheists and other non-religious individuals.</p>
         <p>
-          <a href="/team">Meet the team</a> · <a href="/staff">Staff sign-in</a> ·{" "}
-          <a href="/api/docs/">API docs</a>
+          <a href="/team">Meet the team</a> · <a href="/staff">Staff sign-in</a>
         </p>
       </footer>}
     </>
