@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import CmsSections from "../components/CmsSections";
 
@@ -21,6 +21,24 @@ export default function Shop() {
   const [selectedBundle, setSelectedBundle] = useState<number | null>(null);
   const [discountCode, setDiscountCode] = useState("");
   const [discountSaved, setDiscountSaved] = useState(0);
+  const [shopQuery, setShopQuery] = useState("");
+  const [shopCategory, setShopCategory] = useState("All");
+  const [shopSort, setShopSort] = useState("featured");
+  const categoryNames = useMemo(
+    () => ["All", ...Array.from(new Set(products.map((x) => x.category_name || "Shop")))],
+    [products],
+  );
+  const visibleProducts = useMemo(() => {
+    const q = shopQuery.trim().toLowerCase();
+    let list = products.filter((x) =>
+      (shopCategory === "All" || (x.category_name || "Shop") === shopCategory) &&
+      (!q || `${x.name} ${x.description}`.toLowerCase().includes(q)));
+    if (shopSort === "price-asc") list = [...list].sort((a, b) => a.price_ksh - b.price_ksh);
+    if (shopSort === "price-desc") list = [...list].sort((a, b) => b.price_ksh - a.price_ksh);
+    if (shopSort === "rating") list = [...list].sort((a, b) => (b.avg_rating ?? 0) - (a.avg_rating ?? 0));
+    if (shopSort === "name") list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+    return list;
+  }, [products, shopQuery, shopCategory, shopSort]);
   const [reviews, setReviews] = useState<Record<string, unknown>[]>([]);
   const [reviewName, setReviewName] = useState("");
   const [reviewRating, setReviewRating] = useState(5);
@@ -105,17 +123,36 @@ export default function Shop() {
       <CmsSections pageKey="shop" />
       <p>Merchandise and materials supporting AIK — pay with M-Pesa STK Push.</p>
       {!shopOpen && <p className="error" role="alert">The shop is temporarily paused — please check back soon.</p>}
-      <div className="cta-row shop-actions-bar">
-        <button type="button" className="btn" onClick={() => { setCartOpen(!cartOpen); setOrdersOpen(false); }}>
-          🛒 Cart{cart.length ? ` (${cart.reduce((s, i) => s + i.qty, 0)})` : ""}
-        </button>
-        <button type="button" className="btn" onClick={() => { setOrdersOpen(!ordersOpen); setCartOpen(false); }}>
-          📦 My Orders
-        </button>
+      <div className="shop-toolbar">
+        <div className="filter-tabs shop-category-tabs" role="tablist" aria-label="Filter by category">
+          {categoryNames.map((c) => (
+            <button key={c} type="button" role="tab" aria-selected={shopCategory === c}
+              className={shopCategory === c ? "filter-tab active" : "filter-tab"}
+              onClick={() => setShopCategory(c)}>{c}</button>
+          ))}
+        </div>
+        <div className="shop-toolbar-tools">
+          <input type="search" value={shopQuery} onChange={(e) => setShopQuery(e.target.value)} placeholder="Search products…" aria-label="Search products" />
+          <select value={shopSort} onChange={(e) => setShopSort(e.target.value)} aria-label="Sort products">
+            <option value="featured">Featured</option>
+            <option value="name">Name A–Z</option>
+            <option value="price-asc">Price: low to high</option>
+            <option value="price-desc">Price: high to low</option>
+            <option value="rating">Top rated</option>
+          </select>
+          <button type="button" className="btn small shop-icon-btn" onClick={() => { setCartOpen(!cartOpen); setOrdersOpen(false); }} aria-label="Open cart">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="20" r="1.4" /><circle cx="18" cy="20" r="1.4" /><path d="M2.5 3h2.2l2.4 12.4a1.6 1.6 0 0 0 1.6 1.3h7.9a1.6 1.6 0 0 0 1.6-1.3L20 7H6" /></svg>
+            Cart{cart.length ? ` (${cart.reduce((s, i) => s + i.qty, 0)})` : ""}
+          </button>
+          <button type="button" className="btn small shop-icon-btn" onClick={() => { setOrdersOpen(!ordersOpen); setCartOpen(false); }} aria-label="My orders">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8" /><path d="m3 8 2.5-4.5A1.4 1.4 0 0 1 6.7 3h10.6a1.4 1.4 0 0 1 1.2.5L21 8M10 12h4" /></svg>
+            My Orders
+          </button>
+        </div>
       </div>
       {error && <p className="error">{error}</p>}
       <div className="shop-grid">
-        {products.map((p) => {
+        {visibleProducts.map((p) => {
           const img = p.images?.[0]?.file || p.images?.[0]?.external_url || p.image_url;
           const discounted = p.active_discount_percent
             ? Math.round(p.price_ksh * (1 - p.active_discount_percent / 100)) : null;
@@ -140,20 +177,16 @@ export default function Shop() {
                   onClick={() => setCart(addToCart({ kind: "product", id: p.id, name: p.name, price_ksh: discounted ?? p.price_ksh, image: img || undefined }))}>
                   Add to cart
                 </button>
-                <button type="button" className="btn small primary" disabled={p.stock === 0}
-                  onClick={() => {
-                    setSelected(p.id); setSelectedBundle(null);
-                    document.getElementById("shop-checkout")?.scrollIntoView({ behavior: "smooth" });
-                  }}>
-                  {selected === p.id ? "Selected ✓" : "Buy now"}
-                </button>
+                {p.stock === 0 ? <span className="muted">Out of stock</span> : (
+                  <a className="btn small primary" href={`/shop/${p.slug}`}>Buy now</a>
+                )}
               </div>
             </div>
           </article>
           );
         })}
       </div>
-      {products.length === 0 && !error && <p>New products are coming soon — subscribe to the newsletter for the launch.</p>}
+      {visibleProducts.length === 0 && !error && <p className="muted">No products match — try a different search or category.</p>}
 
       {cartOpen && (
         <section className="form-card cart-drawer" aria-label="Shopping cart">
@@ -284,74 +317,7 @@ export default function Shop() {
         </>
       )}
 
-      {selected && !selectedBundle && (
-        <section className="form-card">
-          <h2>Reviews</h2>
-          {reviews.length === 0 && <p className="muted">No published reviews yet.</p>}
-          {reviews.map((r) => (
-            <div key={String(r.id)} className="thread-msg">
-              <strong>{cell(r.author_name)} · {"★".repeat(Number(r.rating ?? 0))}</strong>
-              {Boolean(r.is_verified_purchase) && <span className="muted"> (verified purchase)</span>}
-              <p>{cell(r.comment)}</p>
-            </div>
-          ))}
-          <form onSubmit={submitReview}>
-            <label>Your name<input value={reviewName} onChange={(e) => setReviewName(e.target.value)} required /></label>
-            <label>Rating
-              <select value={reviewRating} onChange={(e) => setReviewRating(Number(e.target.value))}>
-                {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} stars</option>)}
-              </select>
-            </label>
-            <label>Review<textarea rows={2} value={reviewText} onChange={(e) => setReviewText(e.target.value)} /></label>
-            <button type="submit" className="btn small">Submit review</button>
-          </form>
-        </section>
-      )}
-
-      {products.length > 0 && (
-        <form id="shop-checkout" onSubmit={checkout} className="form-card">
-          <h2>Checkout</h2>
-          <label>
-            Product
-            <select value={selected ?? ""} onChange={(e) => setSelected(Number(e.target.value))}>
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} — KES {p.price_ksh.toLocaleString()}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Quantity
-            <input type="number" min={1} max={20} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} />
-          </label>
-          <label>
-            Discount / offer code
-            <input value={discountCode} onChange={(e) => setDiscountCode(e.target.value.toUpperCase())} placeholder="WELCOME10" />
-          </label>
-          <label>
-            Phone (M-Pesa) *
-            <input inputMode="tel" placeholder="07XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} required />
-          </label>
-          <label>
-            Name
-            <input value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          </label>
-          {poll.state.phase !== "idle" && (
-            <p className="status" role="status">
-              {pollMessage(poll.state, `Asante! Your order is confirmed.${discountSaved ? ` You saved KES ${discountSaved.toLocaleString()} with your discount.` : ""}`)}
-            </p>
-          )}
-          <button type="submit" className="btn primary" disabled={!shopOpen}>
-            Pay with M-Pesa
-          </button>
-        </form>
-      )}
-          <ShopTrackOrder />
+      <ShopTrackOrder />
     </main>
   );
 }
