@@ -2,6 +2,7 @@ import re
 
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -442,3 +443,63 @@ class PasswordResetTests(TestCase):
                                  {"username": "resetstaff", "password": "NewPass-Vortex-99!"}, format="json")
         self.assertEqual(login.status_code, 200, login.content)
         self.assertIn("challenge", login.json())  # OTP/TOTP gate still applies
+
+
+PNG_1PX_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+
+
+class ProfileAvatarDeactivateTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        User = get_user_model()
+        self.user = User.objects.create_user("profiler", "prof@x.co.ke", "OldPass-Atlas-42!")
+        self.client.force_authenticate(user=self.user)
+
+    def test_avatar_upload_and_remove(self):
+        from .models import UserProfile
+        import base64 as _b64
+        png = SimpleUploadedFile("me.png", _b64.b64decode(PNG_1PX_B64), content_type="image/png")
+        r = self.client.post("/api/auth/profile/avatar/", {"file": png}, format="multipart")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["avatar_url"])
+        prof = UserProfile.objects.get(user=self.user)
+        self.assertTrue(prof.avatar)
+        r2 = self.client.delete("/api/auth/profile/avatar/")
+        self.assertEqual(r2.status_code, 200, r2.content)
+        self.assertIsNone(r2.json()["avatar_url"])
+
+    def test_avatar_rejects_non_image_content(self):
+        bad = SimpleUploadedFile("fake.png", b"MZ executable bytes", content_type="image/png")
+        r = self.client.post("/api/auth/profile/avatar/", {"file": bad}, format="multipart")
+        self.assertEqual(r.status_code, 422, r.content)
+
+    def test_deactivate_right_and_wrong_password(self):
+        from rest_framework.authtoken.models import Token
+        r = self.client.post("/api/auth/profile/deactivate/", {"password": "wrong-password"}, format="json")
+        self.assertEqual(r.status_code, 400, r.content)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.is_active)
+        token, _ = Token.objects.get_or_create(user=self.user)
+        r2 = self.client.post("/api/auth/profile/deactivate/", {"password": "OldPass-Atlas-42!"}, format="json")
+        self.assertEqual(r2.status_code, 200, r2.content)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_active)
+        self.assertFalse(Token.objects.filter(user=self.user).exists())
+
+    def test_purge_deletes_only_old_deactivations(self):
+        from datetime import timedelta
+        from django.core.management import call_command
+        from django.utils import timezone
+        from .models import UserProfile
+        User = get_user_model()
+        old = User.objects.create_user("oldgone", "old@x.co.ke", "OldPass-Atlas-42!")
+        old.is_active = False
+        old.save()
+        UserProfile.objects.create(user=old, deactivated_at=timezone.now() - timedelta(days=91))
+        fresh = User.objects.create_user("freshgone", "fresh@x.co.ke", "OldPass-Atlas-42!")
+        fresh.is_active = False
+        fresh.save()
+        UserProfile.objects.create(user=fresh, deactivated_at=timezone.now() - timedelta(days=1))
+        call_command("purge_deactivated_users")
+        self.assertFalse(User.objects.filter(username="oldgone").exists())
+        self.assertTrue(User.objects.filter(username="freshgone").exists())

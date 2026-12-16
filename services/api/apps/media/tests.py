@@ -44,3 +44,33 @@ class MediaAccessTests(TestCase):
                     "file": f, "is_published": True}, format="multipart")
         self.assertEqual(r.status_code, 201, r.content)
         self.assertIn("file_url", r.json())
+
+
+class MembersOnlyFileTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.user = get_user_model().objects.create_user("medmember", "med@x.co.ke", "password12345")
+        self.item = MediaItem.objects.create(
+            title="Members Doc", slug="members-doc", kind="document",
+            file=SimpleUploadedFile("secret.pdf", b"%PDF-1.4 secret", content_type="application/pdf"),
+            access=MediaItem.Access.MEMBERS, is_published=True)
+
+    def test_anonymous_never_sees_direct_file_url(self):
+        r = APIClient().get("/api/media/items/")
+        slugs = [x["slug"] for x in r.json()["results"]]
+        self.assertNotIn("members-doc", slugs)  # queryset hides members items from anon entirely
+        self.assertEqual(APIClient().get("/api/media/items/members-doc/").status_code, 404)
+
+    def test_member_gets_streaming_endpoint_not_storage_url(self):
+        c = APIClient()
+        c.force_authenticate(user=self.user)
+        r = c.get("/api/media/items/")
+        row = [x for x in r.json()["results"] if x["slug"] == "members-doc"][0]
+        self.assertEqual(row["file_url"], "/api/media/items/members-doc/file/")
+        self.assertEqual(row["file"], "/api/media/items/members-doc/file/")
+        f = c.get("/api/media/items/members-doc/file/")
+        self.assertEqual(f.status_code, 200, b"".join(f.streaming_content)[:200])
+        self.assertIn("pdf", f.get("Content-Type", ""))
+        anon = APIClient().get("/api/media/items/members-doc/file/")
+        self.assertIn(anon.status_code, (401, 403))

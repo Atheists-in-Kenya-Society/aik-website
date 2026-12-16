@@ -841,3 +841,24 @@ main.wide-page { max-width: 1180px; }
 .mail-card p, .thread-msg p { overflow-wrap: anywhere; white-space: pre-wrap; }
 .mail-card-head strong { overflow-wrap: anywhere; min-width: 0; }
 .notif-body { margin: .4rem 0 0; }
+
+/* ==== Profiles, avatars, deactivation, richer attachments (2026-12) ==== */
+.profile-avatar-row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: .5rem; }
+.avatar-img { width: 72px; height: 72px; object-fit: cover; border-radius: 50%; border: 2px solid var(--brand-orange); }
+.avatar-placeholder {
+  width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--brand-navy); color: var(--brand-orange); font-size: 1.8rem; font-weight: 800;
+}
+.danger-zone { border: 1px solid #e5b4b4; background: #fdf3f3; border-radius: 12px; padding: 1rem 1.1rem; margin-top: 1rem; }
+.danger-zone h3 { color: #9b1c1c; margin-top: 0; }
+.btn.danger { background: #b3261e; color: #fff; border-color: #b3261e; }
+.btn.danger:hover { background: #8f1d17; }
+.chat-attach-chip { display: inline-flex; gap: .6rem; align-items: center; margin-top: .4rem; padding: .55rem .8rem; background: rgba(255,255,255,.75); border: 1px solid var(--border); border-radius: 10px; color: inherit; text-decoration: none; max-width: 100%; }
+.chat-msg.theirs .chat-attach-chip { background: #fff; }
+.attach-icon { font-size: 1.5rem; line-height: 1; }
+.attach-meta { display: flex; flex-direction: column; min-width: 0; }
+.attach-meta strong { overflow-wrap: anywhere; font-size: .9rem; }
+.attach-meta small { color: var(--muted); }
+.chat-attach-audio { display: flex; flex-direction: column; gap: .3rem; margin-top: .4rem; font-size: .85rem; }
+.portal-attach { margin: .5rem 0 0; display: flex; flex-direction: column; gap: .4rem; align-items: flex-start; }
+.portal-attach audio { max-width: 100%; }

@@ -40,6 +40,10 @@ export default function Portal() {
   const [activity, setActivity] = useState<Record<string, unknown> | null>(null);
   const [enquiries, setEnquiries] = useState<Record<string, unknown>[]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyFiles, setReplyFiles] = useState<Record<string, File | null>>({});
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [deactPassword, setDeactPassword] = useState("");
+  const [deactMessage, setDeactMessage] = useState("");
   const poll = usePaymentPoll();
 
   async function loadProfile() {
@@ -48,6 +52,7 @@ export default function Portal() {
       setMe(profile);
       setReceipts(r.results);
       setTickets(tk.results);
+      api.myProfile().then((p) => setAvatarUrl((p.avatar_url as string | null) ?? null)).catch(() => undefined);
       if (profile.member) {
         setSmsOptIn(Boolean(profile.member.sms_opt_in));
         setEmailOptIn(Boolean(profile.member.email_opt_in));
@@ -286,6 +291,63 @@ export default function Portal() {
             )}
           </section>
 
+          <section className="form-card">
+            <h2>My profile</h2>
+            <div className="profile-avatar-row">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="Your profile picture" className="avatar-img" />
+              ) : (
+                <span className="avatar-placeholder" aria-hidden="true">{String(member?.full_name ?? "?").slice(0, 1).toUpperCase()}</span>
+              )}
+              <div>
+                <label className="btn small">
+                  📷 Update picture
+                  <input type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp" aria-label="Upload profile picture"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      try {
+                        const r = await api.uploadAvatar(f);
+                        setAvatarUrl((r.avatar_url as string | null) ?? null);
+                        setSaved("Profile picture updated.");
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "Picture upload failed.");
+                      }
+                    }} />
+                </label>
+                <p className="muted">PNG, JPG, GIF or WebP, up to 5 MB.</p>
+                {saved && <p className="status">{saved}</p>}
+              </div>
+            </div>
+            <div className="danger-zone">
+              <h3>Deactivate my account</h3>
+              <p className="muted">
+                This signs you out everywhere and blocks sign-in immediately. The account
+                (and your member profile) is permanently deleted after 90 days unless
+                AIK staff reactivate it sooner. Confirm with your password:
+              </p>
+              <label>
+                Password
+                <input type="password" value={deactPassword} onChange={(e) => setDeactPassword(e.target.value)} autoComplete="current-password" />
+              </label>
+              {deactMessage && <p className="error">{deactMessage}</p>}
+              <button type="button" className="btn small danger"
+                onClick={async () => {
+                  if (!deactPassword) { setDeactMessage("Enter your password to confirm."); return; }
+                  if (!window.confirm("Deactivate your account? You will be signed out everywhere.")) return;
+                  try {
+                    await api.deactivateAccount(deactPassword);
+                    setToken(null);
+                    setAuthed(false);
+                  } catch (err) {
+                    setDeactMessage(err instanceof Error ? err.message : "Could not deactivate.");
+                  }
+                }}>
+                Deactivate account
+              </button>
+            </div>
+          </section>
+
           <form onSubmit={savePrefs} className="form-card">
             <h2>Communication preferences</h2>
             <label className="check">
@@ -433,14 +495,17 @@ export default function Portal() {
                   <div key={String(m.id)} className="thread-msg">
                     <strong>{String(m.author_name ?? "AIK team")}</strong>
                     <p>{String(m.body)}</p>
+                    {m.attachment_url ? <PortalAttachment name={String(m.attachment_name ?? "file")} url={String(m.attachment_url)} /> : null}
                   </div>
                 ))}
                 <form onSubmit={async (ev) => {
                   ev.preventDefault();
-                  if (!draft.trim()) return;
+                  const file = replyFiles[String(eq.id)] ?? null;
+                  if (!draft.trim() && !file) return;
                   try {
-                    await api.replyMeEnquiry(Number(eq.id), draft.trim());
+                    await api.replyMeEnquiry(Number(eq.id), draft.trim(), file);
                     setReplyDrafts((d) => ({ ...d, [String(eq.id)]: "" }));
+                    setReplyFiles((d) => ({ ...d, [String(eq.id)]: null }));
                     const r = await api.meEnquiries();
                     setEnquiries(r.results);
                   } catch (err) {
@@ -448,6 +513,12 @@ export default function Portal() {
                   }
                 }} className="chat-input-row">
                   <input value={draft} onChange={(e) => setReplyDrafts((d) => ({ ...d, [String(eq.id)]: e.target.value }))} placeholder="Reply to the team…" aria-label="Reply to enquiry" />
+                  <label className="btn small" title="Attach a document, image or audio file (max 25 MB)">
+                    📎
+                    <input type="file" hidden accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.zip" aria-label="Attach a file"
+                      onChange={(e) => setReplyFiles((d) => ({ ...d, [String(eq.id)]: e.target.files?.[0] ?? null }))} />
+                  </label>
+                  {replyFiles[String(eq.id)] && <small className="muted">{replyFiles[String(eq.id)]!.name}</small>}
                   <button type="submit" className="btn small primary">Send</button>
                 </form>
               </article>
@@ -456,5 +527,33 @@ export default function Portal() {
         </section>
       )}
     </main>
+  );
+}
+
+
+function PortalAttachment({ name, url }: { name: string; url: string }) {
+  const ext = (name.split(".").pop() ?? "").toLowerCase();
+  if (["mp3", "ogg", "wav", "m4a", "webm"].includes(ext)) {
+    return (
+      <p className="portal-attach">
+        <span>🎵 {name}</span>
+        <audio controls src={url} />
+      </p>
+    );
+  }
+  if (["png", "jpg", "jpeg", "gif", "webp"].includes(ext)) {
+    return (
+      <p className="portal-attach">
+        <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={name} className="chat-image" /></a>
+      </p>
+    );
+  }
+  const icon = ext === "pdf" ? "📕" : ["doc", "docx"].includes(ext) ? "📘"
+    : ["xls", "xlsx", "csv"].includes(ext) ? "📗"
+    : ["ppt", "pptx"].includes(ext) ? "📙" : "📄";
+  return (
+    <p className="portal-attach">
+      <a className="chat-attach-chip" href={url} target="_blank" rel="noreferrer">{icon} {name} ↓</a>
+    </p>
   );
 }

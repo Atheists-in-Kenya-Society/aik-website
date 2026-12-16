@@ -347,7 +347,10 @@ class StaffProfileView(APIView):
                           "membership_type": m.membership_type, "status": m.status}
         except Exception:
             member = None
+        from .models import UserProfile as _UP
+        _prof = _UP.objects.filter(user=request.user).first()
         return Response({
+            "avatar_url": _prof.avatar.url if _prof and _prof.avatar else None,
             "id": request.user.id,
             "username": request.user.username,
             "first_name": request.user.first_name,

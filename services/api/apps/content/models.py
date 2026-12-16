@@ -186,7 +186,8 @@ class EnquiryMessage(TimeStampedModel):
     enquiry = models.ForeignKey("Enquiry", null=True, blank=True, on_delete=models.CASCADE, related_name="thread_messages")
     inbound_email = models.ForeignKey("InboundEmail", null=True, blank=True, on_delete=models.CASCADE, related_name="thread_messages")
     author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
-    body = models.TextField()
+    body = models.TextField(blank=True)
+    attachment = models.FileField(upload_to="enquiries/", blank=True)
     channel = models.CharField(max_length=12, default="email", choices=[("email", "Email reply"), ("sms", "SMS reply"), ("internal", "Internal note")])
     sent_to = models.CharField(max_length=320, blank=True)
 

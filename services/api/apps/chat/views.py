@@ -41,12 +41,8 @@ MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 def _validate_attachment(upload):
     if upload is None:
         return None
-    ext = (upload.name.rsplit(".", 1)[-1].lower() if "." in upload.name else "")
-    if ext not in ALLOWED_ATTACHMENT_EXTS:
-        return f"Unsupported file type '.{ext}'. Allowed: images, video, audio, PDF, Word, PowerPoint, Excel, txt, zip."
-    if upload.size > MAX_ATTACHMENT_BYTES:
-        return "File is larger than 25 MB."
-    return None
+    from apps.core.uploads import CHAT_EXTS, MAX_CHAT_BYTES, validate_upload
+    return validate_upload(upload, allowed_exts=CHAT_EXTS, max_bytes=MAX_CHAT_BYTES, label="attachment")
 
 
 def _broadcast_event(group: str, payload: dict):
@@ -128,6 +124,7 @@ class MessagesView(APIView):
             return Response({"message": attach_error}, status=422)
         if not body and upload is None:
             return Response({"message": "Message body is required."}, status=400)
+        attach_name = str(request.data.get("attachment_name", "")) or (upload.name if upload else "")
         reply_to = None
         if request.data.get("reply_to"):
             reply_to = ChatMessage.objects.filter(id=request.data["reply_to"]).first()
@@ -135,7 +132,7 @@ class MessagesView(APIView):
             message = ChatMessage.objects.create(kind=ChatMessage.Kind.TEAM, sender=request.user, body=body,
                                                  reply_to=reply_to,
                                                  attachment_url=str(request.data.get("attachment_url", "")),
-                                                 attachment_name=str(request.data.get("attachment_name", "")),
+                                                 attachment_name=attach_name,
                                                  attachment_file=upload)
         elif conversation.startswith("dm:"):
             other = User.objects.filter(id=int(conversation[3:]), is_staff=True).first()
@@ -144,7 +141,7 @@ class MessagesView(APIView):
             message = ChatMessage.objects.create(kind=ChatMessage.Kind.DM, sender=request.user,
                                                  recipient=other, body=body, reply_to=reply_to,
                                                  attachment_url=str(request.data.get("attachment_url", "")),
-                                                 attachment_name=str(request.data.get("attachment_name", "")),
+                                                 attachment_name=attach_name,
                                                  attachment_file=upload)
         else:
             return Response({"message": "Unknown conversation."}, status=400)

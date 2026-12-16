@@ -28,6 +28,15 @@ def audit(user, action: str, detail: str = "") -> AuditLog:
                                    action=action, detail=detail[:1000])
 
 
+class UserProfile(TimeStampedModel):
+    """Avatar + self-deactivation state shared by members and staff."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                related_name="aik_profile")
+    avatar = models.ImageField(upload_to="avatars/", blank=True)
+    deactivated_at = models.DateTimeField(null=True, blank=True, db_index=True,
+                                          help_text="Set when the user deactivates; account is purged after 90 days")
+
+
 class StaffSecurity(TimeStampedModel):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="aik_security")
     totp_secret = models.CharField(max_length=64, blank=True)

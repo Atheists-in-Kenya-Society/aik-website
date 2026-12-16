@@ -93,14 +93,17 @@ def mailboxes_allowed(user) -> list[str]:
     return allowed
 
 
-def send_enquiry_reply(*, enquiry=None, inbound_email=None, body: str, author, channel="email", subject="") -> object:
+def send_enquiry_reply(*, enquiry=None, inbound_email=None, body: str, author, channel="email", subject="", attachment=None) -> object:
     """Record a thread message and notify the sender (email/SMS channels)."""
     from .models import EnquiryMessage
     target = enquiry or inbound_email
     recipient = (getattr(target, "email", "") or getattr(target, "sender", "") or "") if target else ""
+    _att_info = f" (attachment: {attachment.name})" if attachment else ""
     message = EnquiryMessage.objects.create(
-        enquiry=enquiry, inbound_email=inbound_email, author=author, body=body,
-        channel=channel, sent_to=recipient if channel in ("email", "sms") else "")
+        enquiry=enquiry, inbound_email=inbound_email, author=author,
+        body=(body or "") + _att_info if attachment and not (body or "").strip() else body,
+        channel=channel, sent_to=recipient if channel in ("email", "sms") else "",
+        **({"attachment": attachment} if attachment is not None else {}))
     if channel == "email" and recipient:
         subj = subject or f"Re: {getattr(target, 'subject', '') or 'your message to AIK'}"
         notify.queue_email(recipient, subj, body + "\n", related_ref=f"inquiry-reply:{target.pk}")

@@ -17,11 +17,12 @@ class ChatMessageSerializer(serializers.ModelSerializer):
     reply_to_data = serializers.SerializerMethodField()
     read_by = serializers.SerializerMethodField()
     is_forwarded = serializers.SerializerMethodField()
+    attachment_size = serializers.SerializerMethodField()
 
     class Meta:
         model = ChatMessage
         fields = ["id", "kind", "sender", "recipient", "body", "attachment_url", "attachment_file",
-                  "attachment_name", "reply_to", "reply_to_data", "forwarded_from", "is_forwarded",
+                  "attachment_name", "attachment_size", "reply_to", "reply_to_data", "forwarded_from", "is_forwarded",
                   "read_by", "created_at"]
 
     def get_reply_to_data(self, obj):
@@ -37,6 +38,12 @@ class ChatMessageSerializer(serializers.ModelSerializer):
 
     def get_read_by(self, obj):
         return list(obj.read_receipts.exclude(user=obj.sender).values_list("user__username", flat=True))[:10]
+
+    def get_attachment_size(self, obj):
+        try:
+            return obj.attachment_file.size if obj.attachment_file else 0
+        except Exception:
+            return 0
 
     def get_is_forwarded(self, obj):
         return obj.forwarded_from_id is not None

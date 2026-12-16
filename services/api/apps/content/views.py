@@ -194,10 +194,16 @@ class EnquiryListView(viewsets.ModelViewSet):
         enquiry = self.get_object()
         if enquiry.mailbox not in services.mailboxes_allowed(request.user):
             return Response({"message": "Your role cannot access this mailbox."}, status=403)
+        upload = request.FILES.get("attachment") or request.FILES.get("file")
+        if upload is not None:
+            from apps.core.uploads import CHAT_EXTS, MAX_CHAT_BYTES, validate_upload
+            _err = validate_upload(upload, allowed_exts=CHAT_EXTS, max_bytes=MAX_CHAT_BYTES, label="attachment")
+            if _err:
+                return Response({"message": _err}, status=422)
         msg = services.send_enquiry_reply(
             enquiry=enquiry, body=str(request.data.get("body", "")),
             author=request.user, channel=str(request.data.get("channel", "email")),
-            subject=str(request.data.get("subject", "")))
+            subject=str(request.data.get("subject", "")), attachment=upload)
         return Response(EnquiryMessageSerializer(msg).data, status=201)
 
 
@@ -237,10 +243,16 @@ class InboundEmailViewSet(viewsets.ModelViewSet):
         mail = self.get_object()
         if mail.mailbox not in services.mailboxes_allowed(request.user):
             return Response({"message": "Your role cannot access this mailbox."}, status=403)
+        upload = request.FILES.get("attachment") or request.FILES.get("file")
+        if upload is not None:
+            from apps.core.uploads import CHAT_EXTS, MAX_CHAT_BYTES, validate_upload
+            _err = validate_upload(upload, allowed_exts=CHAT_EXTS, max_bytes=MAX_CHAT_BYTES, label="attachment")
+            if _err:
+                return Response({"message": _err}, status=422)
         msg = services.send_enquiry_reply(
             inbound_email=mail, body=str(request.data.get("body", "")),
             author=request.user, channel=str(request.data.get("channel", "email")),
-            subject=str(request.data.get("subject", "")))
+            subject=str(request.data.get("subject", "")), attachment=upload)
         return Response(EnquiryMessageSerializer(msg).data, status=201)
 
 

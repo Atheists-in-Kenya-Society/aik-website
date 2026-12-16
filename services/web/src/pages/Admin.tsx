@@ -1866,7 +1866,9 @@ function ChatPanel() {
   const [meId, setMeId] = useState<number | null>(null);
   const [active, setActive] = useState("team");
   const [messages, setMessages] = useState<Row[]>([]);
-  const [draft, setDraft] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draft = drafts[active] ?? "";
+  const setDraft = (v: string) => setDrafts((d) => ({ ...d, [active]: v }));
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [replyTo, setReplyTo] = useState<Row | null>(null);
@@ -1952,6 +1954,14 @@ function ChatPanel() {
     if (active.startsWith("dm:") && wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: "subscribe_dm", user_id: Number(active.slice(3)) }));
     }
+  }, [active]);
+
+  useEffect(() => {
+    // Composer state must not leak across conversations.
+    setReplyTo(null);
+    setAttach(null);
+    setShowUploader(false);
+    setForwardFor(null);
   }, [active]);
 
   useEffect(() => {
@@ -2141,9 +2151,9 @@ function ChatPanel() {
           </p>
         )}
         {showUploader && (
-          <MediaUploader multiple={false} onReady={(r) => {
+          <MediaUploader multiple={false} accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.zip" onReady={(r) => {
             if (r.file) setAttach({ file: r.file, name: r.file.name });
-            else if (r.url) setAttach({ url: r.url, name: "attachment" });
+            else if (r.url) setAttach({ url: r.url, name: r.name ?? "attachment" });
           }} />
         )}
 
@@ -2169,28 +2179,52 @@ function ChatAttachment({ msg }: { msg: Row }) {
   const resolve = (v: unknown): string => {
     const s = String(v ?? "");
     if (!s) return "";
-    if (s.startsWith("http")) return s;
-    return s.startsWith("/") ? s : `/media/${s}`;
+    if (s.startsWith("http") || s.startsWith("/")) return s;
+    return `/media/${s}`;
   };
   const fileUrl = resolve(msg.attachment_file);
   const url = String(msg.attachment_url ?? "");
-  const name = String(msg.attachment_name ?? "") || fileUrl.split("/").pop() || "file";
+  let name = String(msg.attachment_name ?? "");
   const src = fileUrl || url;
+  if (!name || name === "attachment") {
+    name = decodeURIComponent((src.split("/").pop() ?? "").split("?")[0]) || "file";
+  }
   if (!src && !name) return null;
   if (!src) return <div className="chat-attach-chip">📎 {name}</div>;
   const ext = (name.split(".").pop() ?? "").toLowerCase();
-  if (["mp4", "webm", "mov"].includes(ext)) return <video src={src} controls className="chat-video" />;
-  if (["mp3", "ogg", "wav", "m4a", "webm"].includes(ext)) return <audio src={src} controls className="chat-audio" />;
+  const size = Number(msg.attachment_size ?? 0);
+  const sizeLabel = size > 0 ? ` · ${size >= 1024 * 1024 ? `${(size / (1024 * 1024)).toFixed(1)} MB` : `${Math.round(size / 1024)} KB`}` : "";
+  if (["mp4", "webm", "mov", "m4v"].includes(ext)) return <video src={src} controls className="chat-video" />;
+  if (["mp3", "ogg", "wav", "m4a", "aac"].includes(ext)) {
+    return (
+      <div className="chat-attach-audio">
+        <span>🎵 {name}{sizeLabel}</span>
+        <audio src={src} controls className="chat-audio" />
+      </div>
+    );
+  }
   if (["png", "jpg", "jpeg", "gif", "webp"].includes(ext)) {
     return (
-      <a href={src} target="_blank" rel="noreferrer">
+      <a href={src} target="_blank" rel="noreferrer" title={name}>
         <img src={src} alt={name} className="chat-image" />
       </a>
     );
   }
+  const icon = ext === "pdf" ? "📕" : ["doc", "docx"].includes(ext) ? "📘"
+    : ["xls", "xlsx", "csv"].includes(ext) ? "📗"
+    : ["ppt", "pptx"].includes(ext) ? "📙"
+    : ext === "zip" ? "🗜" : "📄";
+  const kind = ext === "pdf" ? "PDF" : ["doc", "docx"].includes(ext) ? "Word document"
+    : ["xls", "xlsx", "csv"].includes(ext) ? "Spreadsheet"
+    : ["ppt", "pptx"].includes(ext) ? "Presentation"
+    : ext === "zip" ? "Archive" : "Document";
   return (
-    <a className="chat-attach-chip" href={src} target="_blank" rel="noreferrer">
-      📄 {name}
+    <a className="chat-attach-chip" href={src} target="_blank" rel="noreferrer" download={name}>
+      <span className="attach-icon" aria-hidden="true">{icon}</span>
+      <span className="attach-meta">
+        <strong>{name}</strong>
+        <small>{kind}{sizeLabel} · Download ↓</small>
+      </span>
     </a>
   );
 }
@@ -2202,6 +2236,8 @@ function ProfilePanel({ onSaved }: { onSaved?: () => void }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [deactPw, setDeactPw] = useState("");
+  const [deactMsg, setDeactMsg] = useState("");
 
   useEffect(() => {
     api.staffProfile()
@@ -2275,6 +2311,62 @@ function ProfilePanel({ onSaved }: { onSaved?: () => void }) {
           <button type="button" className="btn small" onClick={() => void rotate()}>Rotate sign-in token</button>
         </section>
       </div>
+
+      <section className="form-card">
+        <h3>Profile picture &amp; account</h3>
+        <div className="profile-avatar-row">
+          {meta?.avatar_url ? (
+            <img src={String(meta.avatar_url)} alt="Your profile picture" className="avatar-img" />
+          ) : (
+            <span className="avatar-placeholder" aria-hidden="true">{String(meta?.username ?? "?").slice(0, 1).toUpperCase()}</span>
+          )}
+          <div>
+            <label className="btn small">
+              📷 Update picture
+              <input type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp" aria-label="Upload profile picture"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  try {
+                    const r = await api.uploadAvatar(f);
+                    setMeta((m) => (m ? { ...m, avatar_url: r.avatar_url ?? null } : m));
+                    setNotice("Profile picture updated.");
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "Picture upload failed.");
+                  }
+                }} />
+            </label>
+            {Boolean(meta?.avatar_url) && (
+              <button type="button" className="btn small" onClick={async () => {
+                await api.removeAvatar().catch(() => undefined);
+                const r = await api.myProfile().catch(() => null);
+                if (r) setMeta((m) => (m ? { ...m, avatar_url: r.avatar_url ?? null } : m));
+              }}>Remove</button>
+            )}
+            <p className="muted">PNG, JPG, GIF or WebP, up to 5 MB.</p>
+          </div>
+        </div>
+        <div className="danger-zone">
+          <h3>Deactivate my account</h3>
+          <p className="muted">
+            Signs you out everywhere immediately. The account is permanently deleted
+            after 90 days unless a Super Admin reactivates it sooner.
+          </p>
+          <label>Password<input type="password" value={deactPw} onChange={(e) => setDeactPw(e.target.value)} autoComplete="current-password" /></label>
+          {deactMsg && <p className="error">{deactMsg}</p>}
+          <button type="button" className="btn small danger" onClick={async () => {
+            if (!deactPw) { setDeactMsg("Enter your password to confirm."); return; }
+            if (!window.confirm("Deactivate your account? You will be signed out everywhere.")) return;
+            try {
+              await api.deactivateAccount(deactPw);
+              setToken(null);
+              window.location.href = "/staff";
+            } catch (err) {
+              setDeactMsg(err instanceof Error ? err.message : "Could not deactivate.");
+            }
+          }}>Deactivate account</button>
+        </div>
+      </section>
 
       <form onSubmit={save} className="form-card">
         <h3>Your details</h3>

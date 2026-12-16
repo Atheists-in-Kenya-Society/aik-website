@@ -367,9 +367,16 @@ class MeEnquiriesView(APIView):
         if enquiry is None:
             return Response({"success": False, "message": "Enquiry not found."}, status=404)
         body = str(request.data.get("body", "")).strip()
-        if not body:
-            return Response({"success": False, "message": "Reply text is required."}, status=422)
+        upload = request.FILES.get("attachment") or request.FILES.get("file")
+        if upload is not None:
+            from apps.core.uploads import CHAT_EXTS, MAX_CHAT_BYTES, validate_upload
+            _err = validate_upload(upload, allowed_exts=CHAT_EXTS, max_bytes=MAX_CHAT_BYTES, label="attachment")
+            if _err:
+                return Response({"success": False, "message": _err}, status=422)
+        if not body and upload is None:
+            return Response({"success": False, "message": "Reply text or a file is required."}, status=422)
         # Member reply: recorded as an internal-channel thread message from the member
         message = content_services.send_enquiry_reply(
-            enquiry=enquiry, body=body, author=request.user, channel="internal", subject="")
+            enquiry=enquiry, body=body, author=request.user, channel="internal", subject="",
+            attachment=upload)
         return Response({"success": True, "id": message.id}, status=201)

@@ -32,6 +32,8 @@ class MediaItemViewSet(viewsets.ModelViewSet):
     search_fields = ["title", "creator", "description"]
 
     def get_permissions(self):
+        if self.action == "file":
+            return [permissions.IsAuthenticated()]
         if self.action == "play":
             return [permissions.AllowAny()]
         if self.action in ("list", "retrieve"):
@@ -59,8 +61,25 @@ class MediaItemViewSet(viewsets.ModelViewSet):
             "success": True,
             "embed_url": _normalise_embed(item) or None,
             "external_url": item.external_url or None,
-            "file_url": item.file.url if item.file else None,
+            "file_url": (f"/api/media/items/{item.slug}/file/"
+                         if item.access == MediaItem.Access.MEMBERS and item.file
+                         else (item.file.url if item.file else None)),
         })
+
+    @action(detail=True, methods=["get"], url_path="file")
+    def file(self, request, slug=None):
+        """Stream a media file (members-only items require sign-in)."""
+        import mimetypes
+        from django.http import FileResponse
+        from django.shortcuts import get_object_or_404
+        item = get_object_or_404(MediaItem, slug=slug, is_published=True)
+        if item.access == MediaItem.Access.MEMBERS and not request.user.is_authenticated:
+            return Response({"success": False, "message": "Members only."}, status=403)
+        if not item.file:
+            return Response({"success": False, "message": "No file for this item."}, status=404)
+        content_type = mimetypes.guess_type(item.file.name)[0] or "application/octet-stream"
+        return FileResponse(item.file.open("rb"), content_type=content_type,
+                            filename=item.file.name.rsplit("/", 1)[-1])
 
 
 class CloudinarySignatureView(APIView):

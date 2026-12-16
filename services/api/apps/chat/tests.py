@@ -140,3 +140,32 @@ class ReplyForwardAttachTests(TestCase):
         bad = SimpleUploadedFile("evil.exe", b"MZ", content_type="application/octet-stream")
         r = self.ca.post("/api/chat/messages/", {"conversation": "team", "file": bad}, format="multipart")
         self.assertEqual(r.status_code, 422)
+
+
+class ChatAttachmentUploadTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        staff = get_user_model().objects.create_superuser("chatboss", "chat@x.co.ke", "password12345")
+        self.client = APIClient()
+        self.client.force_authenticate(user=staff)
+
+    def test_pdf_document_upload(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        pdf = SimpleUploadedFile("report.pdf", b"%PDF-1.4 body-bytes", content_type="application/pdf")
+        r = self.client.post("/api/chat/messages/",
+                             {"conversation": "team", "body": "Report attached", "file": pdf},
+                             format="multipart")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertGreater(r.json()["attachment_size"], 0)
+        self.assertEqual(r.json()["attachment_name"], "report.pdf")
+
+    def test_executable_rejected_and_fake_image_rejected(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        exe = SimpleUploadedFile("evil.exe", b"MZ bytes", content_type="application/octet-stream")
+        r = self.client.post("/api/chat/messages/",
+                             {"conversation": "team", "body": "", "file": exe}, format="multipart")
+        self.assertEqual(r.status_code, 422, r.content)
+        fake = SimpleUploadedFile("photo.png", b"not a png at all", content_type="image/png")
+        r2 = self.client.post("/api/chat/messages/",
+                              {"conversation": "team", "body": "", "file": fake}, format="multipart")
+        self.assertEqual(r2.status_code, 422, r2.content)

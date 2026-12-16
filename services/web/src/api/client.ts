@@ -175,9 +175,46 @@ export const api = {
   meNotifications: () => request<{ success: boolean; results: Record<string, unknown>[] }>("/api/memberships/me/notifications/"),
   meActivity: () => request<Record<string, unknown>>("/api/memberships/me/activity/"),
   meEnquiries: () => request<{ success: boolean; results: Record<string, unknown>[] }>("/api/memberships/me/enquiries/"),
-  replyMeEnquiry: (id: number, body: string) =>
-    request<{ success: boolean }>(`/api/memberships/me/enquiries/${id}/reply/`, {
+  replyMeEnquiry: (id: number, body: string, file?: File | null) => {
+    if (file) {
+      const form = new FormData();
+      form.append("body", body);
+      form.append("attachment", file);
+      const token = getToken();
+      return fetch(`${API_BASE}/api/memberships/me/enquiries/${id}/reply/`, {
+        method: "POST", headers: token ? { Authorization: `Token ${token}` } : {}, body: form,
+      }).then(async (res) => {
+        if (res.status === 401 && token) setToken(null);
+        const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!res.ok) throw new Error(String(data["message"] ?? `Send failed (${res.status})`));
+        return data as { success: boolean };
+      });
+    }
+    return request<{ success: boolean }>(`/api/memberships/me/enquiries/${id}/reply/`, {
       method: "POST", body: JSON.stringify({ body }),
+    });
+  },
+  myProfile: () => request<Record<string, unknown>>("/api/auth/profile/"),
+  uploadAvatar: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    const token = getToken();
+    return fetch(`${API_BASE}/api/auth/profile/avatar/`, {
+      method: "POST", headers: token ? { Authorization: `Token ${token}` } : {}, body: form,
+    }).then(async (res) => {
+      if (res.status === 401 && token) setToken(null);
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) throw new Error(String(data["message"] ?? data["detail"] ?? `Upload failed (${res.status})`));
+      return data as Record<string, unknown>;
+    });
+  },
+  removeAvatar: () =>
+    fetch(`${API_BASE}/api/auth/profile/avatar/`, {
+      method: "DELETE", headers: getToken() ? { Authorization: `Token ${getToken()}` } : {},
+    }).then((res) => res.json().catch(() => ({}))),
+  deactivateAccount: (password: string) =>
+    request<{ success: boolean; message: string }>("/api/auth/profile/deactivate/", {
+      method: "POST", body: JSON.stringify({ password }),
     }),
   trackOrder: (reference: string) =>
     request<Record<string, unknown>>(`/api/shop/orders/${encodeURIComponent(reference)}/track/`),

@@ -129,11 +129,30 @@ class PageSectionSerializer(serializers.ModelSerializer):
 
 class EnquiryMessageSerializer(serializers.ModelSerializer):
     author_name = serializers.CharField(source="author.username", read_only=True, default="")
+    attachment_url = serializers.SerializerMethodField()
+    attachment_name = serializers.SerializerMethodField()
 
     class Meta:
         model = EnquiryMessage
-        fields = ["id", "author", "author_name", "body", "channel", "sent_to", "created_at"]
-        read_only_fields = ["id", "author", "sent_to", "created_at"]
+        fields = ["id", "author", "author_name", "body", "channel", "sent_to", "created_at",
+                  "attachment", "attachment_url", "attachment_name"]
+        read_only_fields = ["id", "author", "sent_to", "created_at", "attachment_url", "attachment_name"]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["attachment"] = data.get("attachment_url") or None
+        return data
+
+    def get_attachment_url(self, obj):
+        return obj.attachment.url if obj.attachment else ""
+
+    def get_attachment_name(self, obj):
+        if not obj.attachment:
+            return ""
+        import re as _re
+        base = obj.attachment.name.rsplit("/", 1)[-1]
+        # Hide Django storage's random collision suffix (name_AbC1234.ext)
+        return _re.sub(r"_[A-Za-z0-9]{7}(\.[^.]+)$", r"\1", base)
 
 
 class CannedResponseSerializer(serializers.ModelSerializer):

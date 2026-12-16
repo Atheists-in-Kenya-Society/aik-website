@@ -212,3 +212,39 @@ class PortalHubTests(TestCase):
                    "gender": "female"}
         r = APIClient().post("/api/memberships/apply/", payload, format="json")
         self.assertEqual(r.status_code, 400, r.content)
+
+
+class EnquiryAttachmentTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.SimpleUploadedFile = SimpleUploadedFile
+        self.user = get_user_model().objects.create_user("attmember", "att@x.co.ke", "password12345")
+        self.member = Member.objects.create(
+            user=self.user, member_ref="AIK-ATT1", full_name="Att Member",
+            email="att@x.co.ke", phone="254712345679", status=Member.Status.ACTIVE)
+        from apps.content.models import Enquiry
+        self.enquiry = Enquiry.objects.create(
+            type="contact", name="Att Member", email="att@x.co.ke",
+            subject="Docs", message="See attached")
+        self.authed = APIClient()
+        self.authed.force_authenticate(user=self.user)
+
+    def test_member_reply_with_pdf_document(self):
+        pdf = self.SimpleUploadedFile("statement.pdf", b"%PDF-1.4 fake-but-magic-ok", content_type="application/pdf")
+        r = self.authed.post(f"/api/memberships/me/enquiries/{self.enquiry.id}/reply/",
+                             {"body": "Attached", "attachment": pdf}, format="multipart")
+        self.assertEqual(r.status_code, 201, r.content)
+        from apps.content.models import EnquiryMessage
+        msg = EnquiryMessage.objects.get(id=r.json()["id"])
+        self.assertTrue(msg.attachment)
+        listing = self.authed.get("/api/memberships/me/enquiries/")
+        thread = listing.json()["results"][0]["thread_messages"]
+        self.assertTrue(thread[-1]["attachment_url"])
+        self.assertEqual(thread[-1]["attachment_name"], "statement.pdf")
+
+    def test_member_reply_rejects_executable(self):
+        exe = self.SimpleUploadedFile("evil.exe", b"MZ bytes", content_type="application/octet-stream")
+        r = self.authed.post(f"/api/memberships/me/enquiries/{self.enquiry.id}/reply/",
+                             {"body": "hi", "attachment": exe}, format="multipart")
+        self.assertEqual(r.status_code, 422, r.content)

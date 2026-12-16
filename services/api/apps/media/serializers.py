@@ -35,9 +35,30 @@ class MediaItemSerializer(serializers.ModelSerializer):
                   "duration_minutes", "published_date", "series", "topics", "featured",
                   "access", "is_published", "plays_count", "created_at"]
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # The raw FileField would leak the permanent storage URL; mirror file_url policy.
+        if instance.access == MediaItem.Access.MEMBERS:
+            data["file"] = data.get("file_url")
+        return data
+
+    def validate_file(self, value):
+        # Media is served same-origin from /media/ — never allow script-capable uploads.
+        ext = (value.name.rsplit(".", 1)[-1].lower() if "." in value.name else "")
+        if ext in ("html", "htm", "svg", "php", "exe", "js", "sh", "jar", "swf", "xml"):
+            raise serializers.ValidationError(
+                f"Files of type '.{ext}' can't be uploaded to the public media library.")
+        return value
+
     def get_file_url(self, obj):
         # Members-only uploads are hidden from anonymous responses.
         request = self.context.get("request")
         if obj.access == MediaItem.Access.MEMBERS and not (request and request.user.is_authenticated):
             return None
-        return obj.file.url if obj.file else None
+        if not obj.file:
+            return None
+        if obj.access == MediaItem.Access.MEMBERS:
+            # Never hand out the permanent storage URL for members-only files;
+            # stream through the authenticated endpoint instead.
+            return f"/api/media/items/{obj.slug}/file/"
+        return obj.file.url

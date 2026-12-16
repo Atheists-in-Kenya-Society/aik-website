@@ -6,6 +6,7 @@ export interface UploadedResult {
   /** Present when uploaded straight to Cloudinary (or an external URL was given). */
   url?: string;
   publicId?: string;
+  name?: string;
   /** Present when falling back to local multipart upload by the parent form. */
   file?: File;
 }
@@ -59,7 +60,7 @@ export default function MediaUploader({
             const body = JSON.parse(xhr.responseText) as { secure_url?: string; public_id?: string };
             if (xhr.status >= 200 && xhr.status < 300 && body.secure_url) {
               resolve(body.secure_url);
-              onReady({ url: body.secure_url, publicId: body.public_id });
+              onReady({ url: body.secure_url, publicId: body.public_id, name: file.name });
             } else reject(new Error(`Cloudinary ${xhr.status}`));
           } catch { reject(new Error("Cloudinary response unreadable")); }
         };
