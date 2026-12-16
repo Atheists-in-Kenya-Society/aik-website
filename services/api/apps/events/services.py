@@ -78,30 +78,41 @@ def sync_rsvp(event: Event, sheet_row: dict) -> tuple[Attendee, bool]:
 
 
 def _ticket_qr_url(attendee: Attendee) -> str:
-    """Generate (once) the ticket QR PNG under media/tickets/ and return its public URL."""
+    """Generate (once) the ticket QR PNG via the default storage (local
+    media volume or Supabase Storage) and return its absolute public URL."""
     try:
+        import io
+
         import qrcode
     except ImportError:
         return ""
     from django.conf import settings as _s
-    import pathlib as _pl
-    rel = _pl.Path("tickets") / f"{attendee.ticket_code}.png"
-    target = _pl.Path(_s.MEDIA_ROOT) / rel
-    if not target.exists():
-        target.parent.mkdir(parents=True, exist_ok=True)
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import default_storage
+    rel = f"tickets/{attendee.ticket_code}.png"
+    if not default_storage.exists(rel):
         qr = qrcode.QRCode(box_size=8, border=2)
         qr.add_data(f"AIK-TICKET:{attendee.ticket_code}:EVENT:{attendee.event.slug}")
         qr.make(fit=True)
-        qr.make_image(fill_color="#1a114b", back_color="white").save(target)
+        buffer = io.BytesIO()
+        qr.make_image(fill_color="#1a114b", back_color="white").save(buffer, format="PNG")
+        default_storage.save(rel, ContentFile(buffer.getvalue()))
+    url = default_storage.url(rel)
+    if url.startswith("http"):
+        return url
     base = getattr(_s, "FRONTEND_BASE_URL", "http://localhost:5173").rstrip("/")
-    return f"{base}{_s.MEDIA_URL}{rel.as_posix()}"
+    return f"{base}{url if url.startswith('/') else '/' + url}"
 
 
 def send_ticket(attendee: Attendee) -> None:
     ev = attendee.event
     paid_note = f" Paid KES {attendee.payment.amount_ksh:,}." if attendee.payment_id and attendee.payment else ""
+    if ev.format == Event.Format.ONLINE:
+        where = f"online — join here: {ev.online_url}"
+    else:
+        where = f"at {ev.venue}"
     msg = (f"AIK: You're confirmed for {ev.title} on {ev.starts_at:%Y-%m-%d %H:%M} "
-           f"at {ev.venue}. Ticket: {attendee.ticket_code}.{paid_note} Karibu! "
+           f"{where}. Ticket: {attendee.ticket_code}.{paid_note} Karibu! "
            f"Add to Google Calendar: {google_calendar_url(ev)}")
     if attendee.phone:
         notify.queue_sms(attendee.phone, msg, related_ref=attendee.ticket_code)
@@ -114,7 +125,7 @@ def send_ticket(attendee: Attendee) -> None:
         html_body = shell_html(
             f"<p style='margin:0 0 14px;line-height:1.65;'>Asante <strong>{attendee.name}</strong> — you're confirmed!</p>"
             f"<table style='background:#fdf6e9;border:1px solid #ead9b8;border-radius:12px;padding:16px 20px;margin:0 0 16px;'>"
-            f"<tr><td style='line-height:1.7;'><strong>{ev.title}</strong><br>{ev.starts_at:%Y-%m-%d %H:%M}<br>{ev.venue}<br>"
+            f"<tr><td style='line-height:1.7;'><strong>{ev.title}</strong><br>{ev.starts_at:%Y-%m-%d %H:%M}<br>{where}<br>"
             f"Ticket: <strong>{attendee.ticket_code}</strong><br>{guests_line}{paid_line}</td></tr></table>"
             + (f"<div style='text-align:center;margin:18px 0;'><img src='{qr_url}' alt='Ticket QR code' width='200' height='200'>"
                f"<p style='color:#5b6470;font-size:13px;'>Scan at the door — or quote the ticket code above.</p></div>" if qr_url else "")
@@ -229,11 +240,15 @@ def ensure_recurring_templates(now=None) -> dict:
 
     specs = [
         {"slug": "atheist-wednesday", "title": "Atheist Wednesday",
-         "recurrence": Event.Recurrence.WEEKLY, "venue": "Zoom (link sent after RSVP)",
+         "recurrence": Event.Recurrence.WEEKLY, "format": Event.Format.ONLINE,
+         # Replace with the real Zoom/Meet link in the staff portal; it must
+         # pass validation, so a stable placeholder is stored until then.
+         "online_url": "https://zoom.us/j/aik-atheist-wednesday", "venue": "Online (Zoom)",
          "description": "Weekly online meetup with guest speakers, community updates and ideas on strengthening AIK's impact.",
          "first": next_weekday(2, 22)},   # Wednesday 22:00 EAT
         {"slug": "godless-corner", "title": "The Godless Corner",
-         "recurrence": Event.Recurrence.FORTNIGHTLY, "venue": "Swiss-Belinn Hotel, Kileleshwa, Nairobi",
+         "recurrence": Event.Recurrence.FORTNIGHTLY, "format": Event.Format.PHYSICAL,
+         "online_url": "", "venue": "Swiss-Belinn Hotel, Kileleshwa, Nairobi",
          "description": "Fortnightly in-person meetup for atheists, agnostics, humanists and the curious. Entry is free — please carry ~KES 1,000 for your own drinks/refreshments.",
          "first": next_weekday(6, 16)},   # Sunday 16:00 EAT
     ]
@@ -268,6 +283,10 @@ def ensure_recurring_templates(now=None) -> dict:
         if event.recurrence != spec["recurrence"]:
             event.recurrence = spec["recurrence"]
             changed = True
+        for _field in ("format", "online_url", "venue", "title", "description"):
+            if getattr(event, _field) != spec.get(_field, getattr(event, _field)):
+                setattr(event, _field, spec[_field])
+                changed = True
         if event.next_occurrence_at != nxt or event.starts_at != nxt or not event.is_template:
             event.next_occurrence_at = nxt
             event.starts_at = nxt
@@ -275,7 +294,8 @@ def ensure_recurring_templates(now=None) -> dict:
             changed = True
         if changed:
             event.save(update_fields=["next_occurrence_at", "starts_at", "current_tracking_id",
-                                      "analytics_tracking_id", "is_template", "recurrence", "updated_at"])
+                                      "analytics_tracking_id", "is_template", "recurrence",
+                                      "format", "online_url", "venue", "title", "description", "updated_at"])
             updated += 1
     return {"created": created, "updated": updated}
 
@@ -300,7 +320,7 @@ def google_calendar_url(event: Event) -> str:
         "text": event.title,
         "dates": f"{start.strftime(fmt)}/{end.strftime(fmt)}",
         "details": (event.description or "Atheists In Kenya Society event.")[:500],
-        "location": event.venue or "",
+        "location": (event.online_url or "Online event") if event.format == Event.Format.ONLINE else (event.venue or ""),
     }
     return "https://calendar.google.com/calendar/render?" + urllib.parse.urlencode(params)
 

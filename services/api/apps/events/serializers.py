@@ -33,9 +33,19 @@ class EventSerializer(serializers.ModelSerializer):
         taken = obj.attendees.filter(status="confirmed").count()
         return max(0, obj.capacity - taken)
 
+    def validate(self, attrs):
+        fmt = attrs.get("format", getattr(self.instance, "format", Event.Format.PHYSICAL))
+        online_url = attrs.get("online_url", getattr(self.instance, "online_url", "") or "")
+        venue = attrs.get("venue", getattr(self.instance, "venue", "") or "")
+        if fmt == Event.Format.ONLINE and not str(online_url).strip():
+            raise serializers.ValidationError({"online_url": "Online events must have a joining link."})
+        if fmt == Event.Format.PHYSICAL and not str(venue).strip():
+            raise serializers.ValidationError({"venue": "Physical events must have a venue."})
+        return attrs
+
     class Meta:
         model = Event
-        fields = ["id", "title", "slug", "starts_at", "venue", "description", "price_ksh",
+        fields = ["id", "title", "slug", "starts_at", "format", "venue", "online_url", "description", "price_ksh",
                   "google_form_url", "capacity", "attendees_count", "confirmed_count",
                   "waitlisted_count", "spots_left", "analytics_tracking_id", "is_archived", "media_items",
                   "recurrence", "is_template", "next_occurrence_at", "current_tracking_id"]

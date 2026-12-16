@@ -38,6 +38,9 @@ services:
       DARAJA_PASSKEY: ${DARAJA_PASSKEY:-}
       DARAJA_CALLBACK_URL: ${DARAJA_CALLBACK_URL:-https://www.atheistsinkenya.org/api/payments/daraja/callback/}
       GOOGLE_SYNC_SECRET: ${GOOGLE_SYNC_SECRET:-}
+      # Bundled local stack/verify runs on the local Postgres + media volume.
+      # Set to "1" (and drop the db service) to run this stack on Supabase.
+      AIK_SUPABASE_ENABLED: "0"
     depends_on:
       db:
         condition: service_healthy

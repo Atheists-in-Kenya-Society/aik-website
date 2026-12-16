@@ -215,7 +215,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
   const [showPetitionWizard, setShowPetitionWizard] = useState(false);
   const [showProductWizard, setShowProductWizard] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
-  const [eventForm, setEventForm] = useState({ title: "", slug: "", venue: "", description: "", google_form_url: "", capacity: "", starts_at: "", recurrence: "none", price_ksh: "0" });
+  const [eventForm, setEventForm] = useState({ title: "", slug: "", format: "physical", venue: "", online_url: "", description: "", google_form_url: "", capacity: "", starts_at: "", recurrence: "none", price_ksh: "0" });
   const [eventUploads, setEventUploads] = useState<{ file?: File; url?: string }[]>([]);
   const [pledgeForm, setPledgeForm] = useState({ donor_name: "", phone: "", email: "", kind: "books", description: "", quantity: "", estimated_value_ksh: "", fund: "" });
   const [petitionMode, setPetitionMode] = useState<"manual" | "import">("manual");
@@ -1163,11 +1163,25 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
                     void load();
                   }}
                   steps={[
-                    { key: "details", title: "Details", validate: () => (!eventForm.title.trim() ? "Enter a title." : !eventForm.slug.trim() ? "Enter a URL slug." : null),
+                    { key: "details", title: "Details", validate: () => (!eventForm.title.trim() ? "Enter a title." : !eventForm.slug.trim() ? "Enter a URL slug." : eventForm.format === "online" && !eventForm.online_url.trim() ? "Online events must have a joining link." : eventForm.format === "physical" && !eventForm.venue.trim() ? "Physical events must have a venue." : null),
                       render: () => (<>
                         <label>Title *<input value={eventForm.title} onChange={(e) => setEventForm({ ...eventForm, title: e.target.value })} /></label>
                         <label>Slug *<input value={eventForm.slug} onChange={(e) => setEventForm({ ...eventForm, slug: e.target.value })} placeholder="godless-corner-special" /></label>
-                        <label>Venue<input value={eventForm.venue} onChange={(e) => setEventForm({ ...eventForm, venue: e.target.value })} /></label>
+                        <label>
+                          Event type *
+                          <select value={eventForm.format} onChange={(e) => setEventForm({ ...eventForm, format: e.target.value })}>
+                            <option value="physical">Physical (in person)</option>
+                            <option value="online">Online</option>
+                          </select>
+                        </label>
+                        {eventForm.format === "online" ? (
+                          <label>Joining link (required for online events) *<input value={eventForm.online_url} onChange={(e) => setEventForm({ ...eventForm, online_url: e.target.value })} placeholder="https://zoom.us/j/… or https://meet.google.com/…" required /></label>
+                        ) : (
+                          <label>Venue (required for physical events) *<input value={eventForm.venue} onChange={(e) => setEventForm({ ...eventForm, venue: e.target.value })} placeholder="e.g. Swiss-Belinn Hotel, Kileleshwa, Nairobi" required /></label>
+                        )}
+                        {eventForm.format === "online" && (
+                          <label>Display note (optional)<input value={eventForm.venue} onChange={(e) => setEventForm({ ...eventForm, venue: e.target.value })} placeholder="e.g. Online (Zoom)" /></label>
+                        )}
                         <label>Description<textarea rows={3} value={eventForm.description} onChange={(e) => setEventForm({ ...eventForm, description: e.target.value })} /></label>
                         <label>Google Form RSVP link<input value={eventForm.google_form_url} onChange={(e) => setEventForm({ ...eventForm, google_form_url: e.target.value })} placeholder="https://docs.google.com/forms/…" /></label>
                         <label>Capacity (0 = unlimited)<input type="number" value={eventForm.capacity} onChange={(e) => setEventForm({ ...eventForm, capacity: e.target.value })} /></label>
@@ -1194,7 +1208,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
                   ]}
                   review={() => (
                     <div className="form-card">
-                      <p><strong>{eventForm.title || "—"}</strong> · {eventForm.venue || "venue flex"}</p>
+                      <p><strong>{eventForm.title || "—"}</strong> · {eventForm.format === "online" ? `Online${eventForm.venue ? ` (${eventForm.venue})` : ""}` : eventForm.venue || "venue TBC"}</p>
                       <p>{eventForm.starts_at ? new Date(eventForm.starts_at).toLocaleString() : "—"} · {eventForm.recurrence}</p>
                       <p>{eventForm.description}</p>
                       <p className="muted">Capacity: {eventForm.capacity || "unlimited"} · Media: {eventUploads.length} file(s)</p>

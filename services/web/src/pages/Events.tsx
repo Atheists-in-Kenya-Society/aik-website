@@ -16,7 +16,7 @@ export function googleCalendarUrl(ev: ApiEvent): string {
     text: ev.title,
     dates: `${fmt(start)}/${fmt(end)}`,
     details: (ev.description || "Atheists In Kenya Society event").slice(0, 500),
-    location: ev.venue || "",
+    location: ev.format === "online" ? `online ${ev.venue || ""}` : ev.venue || "",
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
@@ -80,6 +80,13 @@ export function RsvpModal({ event, onClose, onConfirmed }: { event: ApiEvent; on
             <p>Your ticket code:</p>
             <p className="ticket-code">{result.ticket_code}</p>
             <p className="muted">Status: {result.status} — a copy is on its way by SMS/email.</p>
+            {event.format === "online" && event.online_url && (
+              <p>
+                <a className="btn primary" href={event.online_url} target="_blank" rel="noreferrer">
+                  Join online event ↗
+                </a>
+              </p>
+            )}
             <div className="cta-row">
               <a className="btn primary" href={result.google_calendar_url} target="_blank" rel="noreferrer">
                 Add to Google Calendar
@@ -110,7 +117,7 @@ export function RsvpModal({ event, onClose, onConfirmed }: { event: ApiEvent; on
                 validate: () => (!form.name.trim() ? "Enter your name." : !form.phone.trim() && !form.email.trim() ? "Add a phone or email for your ticket." : null),
                 render: () => (<>
                   <p className="muted">
-                    {new Date(event.next_occurrence_at ?? event.starts_at).toLocaleString()} · {event.venue}
+                    {new Date(event.next_occurrence_at ?? event.starts_at).toLocaleString()} · {event.format === "online" ? "Online event" : event.venue}
                     {paid ? ` · KES ${(event.price_ksh ?? 0).toLocaleString()} per person` : " · Free entry"}
                   </p>
                   <label>Full name *<input value={form.name} onChange={f("name")} autoComplete="name" /></label>
@@ -169,9 +176,10 @@ export default function Events() {
               <span>{new Date(ev.next_occurrence_at ?? ev.starts_at).toLocaleString([], { month: "short" }).toUpperCase()}</span>
             </div>
             <h2><a href={`/events/${ev.slug}`}>{ev.title}</a></h2>
+            <p><span className={ev.format === "online" ? "chip chip-kind" : "chip"}>{ev.format === "online" ? "Online" : "Physical"}</span></p>
             <p>
               <strong>{new Date(ev.starts_at).toLocaleString()}</strong>
-              {ev.venue ? ` · ${ev.venue}` : ""}
+              {ev.format === "online" ? " · Online event" : ev.venue ? ` · ${ev.venue}` : ""}
             </p>
             {ev.recurrence && ev.recurrence !== "none" && (
               <p className="muted">

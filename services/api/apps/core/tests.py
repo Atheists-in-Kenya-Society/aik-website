@@ -297,3 +297,63 @@ class AuthHardeningTests(TestCase):
             statuses.append(self.client.post(
                 "/api/auth/staff/", {"username": "nope", "password": "nope12345"}, format="json").status_code)
         self.assertIn(429, statuses, statuses)
+
+
+class SupabaseStorageTests(TestCase):
+    def _storage(self):
+        from .supabase_storage import SupabaseStorage
+        return SupabaseStorage(bucket="aik-media", supabase_url="https://proj.supabase.co",
+                               api_key="test-service-key")
+
+    def test_public_url(self):
+        s = self._storage()
+        self.assertEqual(
+            s.url("tickets/ABC123.png"),
+            "https://proj.supabase.co/storage/v1/object/public/aik-media/tickets/ABC123.png")
+
+    def test_save_uploads_with_service_headers_and_creates_bucket_once(self):
+        import io
+        from unittest import mock
+        from django.core.files.base import ContentFile
+        calls = []
+
+        class FakeResp:
+            status = 200
+            def read(self):
+                return b"{}"
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(request, timeout=None):
+            calls.append(request)
+            return FakeResp()
+
+        s = self._storage()
+        with mock.patch("apps.core.supabase_storage.urllib.request.urlopen", fake_urlopen):
+            self.assertEqual(s._save("hello/world.txt", ContentFile(b"payload")), "hello/world.txt")
+            self.assertEqual(s._save("second.txt", ContentFile(b"two")), "second.txt")
+        urls = [c.full_url for c in calls]
+        self.assertTrue(any(u.endswith("/storage/v1/bucket") for u in urls), urls)
+        uploads = [c for c in calls if "/object/aik-media/" in c.full_url]
+        self.assertEqual(len(uploads), 2)  # bucket ensured only once
+        first = uploads[0]
+        self.assertEqual(first.get_method(), "POST")
+        self.assertEqual(first.headers.get("Apikey"), "test-service-key")
+        self.assertEqual(first.headers.get("Authorization"), "Bearer test-service-key")
+        self.assertEqual(first.headers.get("X-upsert"), "true")
+        self.assertEqual(first.data, b"payload")
+        self.assertIn("hello/world.txt", first.full_url)
+
+    def test_exists_false_on_404(self):
+        import io
+        import urllib.error
+        from unittest import mock
+
+        def fake_urlopen(request, timeout=None):
+            raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO(b""))
+
+        s = self._storage()
+        with mock.patch("apps.core.supabase_storage.urllib.request.urlopen", fake_urlopen):
+            self.assertFalse(s.exists("missing.png"))

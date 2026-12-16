@@ -17,7 +17,9 @@ export interface ApiEvent {
   title: string;
   slug: string;
   starts_at: string;
+  format?: "physical" | "online";
   venue: string;
+  online_url?: string;
   description: string;
   google_form_url: string;
   price_ksh?: number;

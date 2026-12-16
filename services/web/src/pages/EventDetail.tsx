@@ -29,7 +29,7 @@ export default function EventDetail() {
       <h1>{event.title}</h1>
       <p>
         <strong>{new Date(event.next_occurrence_at ?? event.starts_at).toLocaleString()}</strong>
-        {event.venue ? ` · ${event.venue}` : ""}
+        {event.format === "online" ? " · Online event — joining link sent with your ticket after RSVP" : event.venue ? ` · ${event.venue}` : ""}
       </p>
       {event.recurrence && event.recurrence !== "none" && (
         <p className="muted">

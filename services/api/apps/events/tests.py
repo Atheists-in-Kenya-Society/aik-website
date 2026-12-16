@@ -203,3 +203,52 @@ class MultiGuestTotalTests(TestCase):
                                  {"name": "Group Lead", "phone": "0712000999", "guests": 3}, format="json")
         self.assertEqual(r.status_code, 202, r.content)
         self.assertEqual(r.json()["amount_ksh"], 2000)  # 500 x (1 + 3 guests), never string concatenation
+
+
+class EventFormatTests(TestCase):
+    """Physical vs online: online must have a link, physical must have a venue."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        staff = get_user_model().objects.create_superuser("fmtboss", "fmt@x.co.ke", "password12345")
+        self.client = APIClient()
+        self.client.force_authenticate(user=staff)
+
+    def _payload(self, **kw):
+        payload = {"title": "Format Test", "slug": "format-test",
+                   "starts_at": (timezone.now() + timedelta(days=2)).isoformat(),
+                   "format": "online", "online_url": "", "venue": ""}
+        payload.update(kw)
+        return payload
+
+    def test_online_without_link_rejected(self):
+        r = self.client.post("/api/events/events/", self._payload(), format="json")
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn("online_url", r.json())
+
+    def test_online_with_link_accepted(self):
+        r = self.client.post("/api/events/events/", self._payload(
+            online_url="https://zoom.us/j/aik-format-test"), format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["format"], "online")
+        self.assertEqual(r.json()["online_url"], "https://zoom.us/j/aik-format-test")
+
+    def test_physical_without_venue_rejected(self):
+        r = self.client.post("/api/events/events/", self._payload(format="physical"), format="json")
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn("venue", r.json())
+
+    def test_physical_with_venue_accepted(self):
+        r = self.client.post("/api/events/events/", self._payload(
+            format="physical", venue="Summit House, Nairobi"), format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def test_recurring_templates_have_formats(self):
+        services.generate_recurring_events()
+        wed = Event.objects.get(slug="atheist-wednesday")
+        corner = Event.objects.get(slug="godless-corner")
+        self.assertEqual(wed.format, Event.Format.ONLINE)
+        self.assertTrue(wed.online_url.startswith("https://"))
+        self.assertEqual(corner.format, Event.Format.PHYSICAL)
+        self.assertIn("Swiss-Belinn", corner.venue)
+        self.assertEqual(wed.location_label, "Online event")

@@ -1,4 +1,5 @@
 from apps.core.models import TimeStampedModel
+from django.core.exceptions import ValidationError
 from django.db import models
 import uuid
 
@@ -7,7 +8,18 @@ class Event(TimeStampedModel):
     title = models.CharField(max_length=190)
     slug = models.SlugField(max_length=190, unique=True)
     starts_at = models.DateTimeField(db_index=True)
-    venue = models.CharField(max_length=255, blank=True)
+
+    class Format(models.TextChoices):
+        PHYSICAL = "physical", "Physical (in person)"
+        ONLINE = "online", "Online"
+
+    format = models.CharField(max_length=12, choices=Format.choices,
+                              default=Format.PHYSICAL, db_index=True,
+                              help_text="Physical events meet at a venue; online events must have a joining link")
+    venue = models.CharField(max_length=255, blank=True,
+                             help_text="Required for physical events")
+    online_url = models.URLField(blank=True, max_length=500,
+                                 help_text="Joining link — required for online events; sent to confirmed attendees with their ticket")
     description = models.TextField(blank=True)
     google_form_url = models.URLField(blank=True, help_text="Public RSVP form (synced back into this service)")
     capacity = models.PositiveIntegerField(default=0, help_text="0 = unlimited")
@@ -25,6 +37,20 @@ class Event(TimeStampedModel):
                                            help_text="Renewed for every edition; stamped onto RSVPs for analytics")
     analytics_tracking_id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     is_archived = models.BooleanField(default=False, db_index=True)
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.format == self.Format.ONLINE and not (self.online_url or "").strip():
+            errors["online_url"] = "Online events must have a joining link."
+        if self.format == self.Format.PHYSICAL and not (self.venue or "").strip():
+            errors["venue"] = "Physical events must have a venue."
+        if errors:
+            raise ValidationError(errors)
+
+    @property
+    def location_label(self) -> str:
+        return "Online event" if self.format == self.Format.ONLINE else (self.venue or "Venue TBC")
 
     def __str__(self):  # pragma: no cover - trivial
         return f"{self.title} @ {self.starts_at:%Y-%m-%d %H:%M}"

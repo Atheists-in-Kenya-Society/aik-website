@@ -65,7 +65,54 @@ TEMPLATES = [{
     ]},
 }]
 
-if os.environ.get("DB_ENGINE") == "postgres":
+def _env(name, default=""):
+    """Read an env var, tolerating values dumped with surrounding quotes."""
+    value = os.environ.get(name, default)
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    return value
+
+
+# --- Supabase (AIK storage platform) -----------------------------------
+# Active only when AIK_SUPABASE_ENABLED=1 (the bundled docker-compose stack
+# pins it to 0 and uses the local Postgres container instead). Explicit
+# DB_ENGINE=sqlite always wins, which keeps the test suite hermetic.
+SUPABASE_URL = _env("AIK_STORAGE_SUPABASE_URL")
+# Prefer the new-style sb_secret key (server-side credential); fall back to
+# the legacy service_role JWT. (The service_role value originally pasted
+# into .env failed signature verification against the project.)
+SUPABASE_SERVICE_KEY = (_env("AIK_STORAGE_SUPABASE_SECRET_KEY")
+                        or _env("AIK_STORAGE_SUPABASE_SERVICE_ROLE_KEY"))
+SUPABASE_BUCKET = _env("AIK_STORAGE_BUCKET", "aik-media")
+SUPABASE_ACTIVE = (
+    _env("AIK_SUPABASE_ENABLED", "0") == "1"
+    and bool(SUPABASE_URL and SUPABASE_SERVICE_KEY)
+    and os.environ.get("DB_ENGINE") != "sqlite"
+)
+_SUPABASE_DB_URL = (_env("AIK_STORAGE_POSTGRES_URL_NON_POOLING")
+                    or _env("AIK_STORAGE_POSTGRES_URL"))
+
+if os.environ.get("DB_ENGINE") == "sqlite":
+    DATABASES = {"default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
+    }}
+elif SUPABASE_ACTIVE and _SUPABASE_DB_URL:
+    from urllib.parse import unquote as _unquote
+    from urllib.parse import urlparse as _urlparse
+    _db = _urlparse(_SUPABASE_DB_URL)
+    DATABASES = {"default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": _db.path.lstrip("/"),
+        "USER": _unquote(_db.username or "postgres"),
+        "PASSWORD": _unquote(_db.password or ""),
+        "HOST": _db.hostname or "",
+        "PORT": str(_db.port or 5432),
+        # psycopg3 prepared statements break under PgBouncer transaction pooling.
+        "OPTIONS": {"prepare_threshold": None},
+        "CONN_HEALTH_CHECKS": True,
+    }}
+elif os.environ.get("DB_ENGINE") == "postgres":
     DATABASES = {"default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ.get("POSTGRES_DB", "aik"),
@@ -79,6 +126,18 @@ else:
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
     }}
+
+# Uploaded files: Supabase Storage when active, local media volume otherwise.
+STORAGES = {
+    "default": (
+        {"BACKEND": "apps.core.supabase_storage.SupabaseStorage",
+         "OPTIONS": {"bucket": SUPABASE_BUCKET, "supabase_url": SUPABASE_URL,
+                     "api_key": SUPABASE_SERVICE_KEY}}
+        if SUPABASE_ACTIVE else
+        {"BACKEND": "django.core.files.storage.FileSystemStorage"}
+    ),
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
