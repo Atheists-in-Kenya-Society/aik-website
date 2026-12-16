@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.http import JsonResponse
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from apps.core.password_reset import PasswordResetConfirmView, PasswordResetRequestView
 from apps.core.staff_auth import LogoutView, MemberTokenLoginView
 from rest_framework.permissions import IsAdminUser
 from apps.core import staff_auth
@@ -20,6 +21,8 @@ urlpatterns = [
     path("api/health/", health),
     path("api/auth/token/", MemberTokenLoginView.as_view(), name="api-token"),
     path("api/auth/logout/", LogoutView.as_view(), name="api-logout"),
+    path("api/auth/password-reset/request/", PasswordResetRequestView.as_view(), name="pwd-reset-request"),
+    path("api/auth/password-reset/confirm/", PasswordResetConfirmView.as_view(), name="pwd-reset-confirm"),
     path("api/auth/", include("apps.core.urls")),
     path("api/auth/staff/", staff_auth.StaffLoginView.as_view(), name="staff-login"),
     path("api/auth/staff/verify/", staff_auth.StaffVerifyView.as_view(), name="staff-verify"),

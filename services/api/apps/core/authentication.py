@@ -13,6 +13,7 @@ ALLOWED_SUFFIXES = (
     "/api/auth/staff/",
     "/api/auth/token/",
     "/api/auth/logout/",
+    "/api/auth/password-reset/",
     "/api/health/",
     "/api/schema/",
     "/api/docs/",

@@ -141,6 +141,12 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
   const [challengeMethod, setChallengeMethod] = useState<"email" | "totp">("email");
   const [emailHint, setEmailHint] = useState("");
   const [otp, setOtp] = useState("");
+  const [showReset, setShowReset] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetCode, setResetCode] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetStep, setResetStep] = useState<1 | 2 | 3>(1);
+  const [resetMessage, setResetMessage] = useState("");
   const [inviteToken, setInviteToken] = useState(() => new URLSearchParams(window.location.search).get("invite") ?? "");
   const [invitePassword, setInvitePassword] = useState("");
   const [staffUsers, setStaffUsers] = useState<Row[]>([]);
@@ -418,12 +424,59 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
           <label>{challengeMethod === "totp" ? "Authenticator code" : "Email verification code"}<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(ev) => setOtp(ev.target.value.replace(/\D/g, ""))} required /></label>
           {error && <p className="error">{error}</p>}
           <div className="cta-row"><button className="btn primary">Verify and sign in</button><button type="button" className="btn" onClick={() => { setChallenge(""); setOtp(""); setError(""); }}>Back</button></div>
-        </form> : <>
+        </form> : showReset ? (
+          <div className="form-card">
+            <h2>Reset your staff password</h2>
+            <p className="muted">
+              Enter your staff email — a one-time code will be sent to it.
+              Entering that code confirms it’s you. After resetting, you’ll sign in
+              again and still pass the usual email/authenticator check.
+            </p>
+            {resetStep === 1 && (
+              <form onSubmit={async (ev) => {
+                ev.preventDefault(); setError(""); setResetMessage("");
+                try {
+                  const res = await api.requestPasswordReset(resetEmail.trim());
+                  setResetMessage(res.message); setResetStep(2);
+                } catch (err) { setError(err instanceof Error ? err.message : "Could not request a reset code."); }
+              }}>
+                <label>Staff email<input type="email" value={resetEmail} onChange={(ev) => setResetEmail(ev.target.value)} required autoComplete="email" /></label>
+                {resetMessage && <p className="status">{resetMessage}</p>}
+                {error && <p className="error">{error}</p>}
+                <button type="submit" className="btn primary">Send reset code</button>
+              </form>
+            )}
+            {resetStep === 2 && (
+              <form onSubmit={async (ev) => {
+                ev.preventDefault(); setError("");
+                try {
+                  const res = await api.confirmPasswordReset(resetEmail.trim(), resetCode.trim(), resetNewPassword);
+                  setResetMessage(res.message); setResetStep(3);
+                  setResetCode(""); setResetNewPassword("");
+                } catch (err) { setError(err instanceof Error ? err.message : "Could not reset your password."); }
+              }}>
+                <label>One-time code from your email<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={resetCode} onChange={(ev) => setResetCode(ev.target.value.replace(/\D/g, ""))} required /></label>
+                <label>New password (12+ characters)<input type="password" value={resetNewPassword} onChange={(ev) => setResetNewPassword(ev.target.value)} required autoComplete="new-password" minLength={12} /></label>
+                {resetMessage && <p className="status">{resetMessage}</p>}
+                {error && <p className="error">{error}</p>}
+                <button type="submit" className="btn primary">Set new password</button>
+              </form>
+            )}
+            {resetStep === 3 && (
+              <>
+                {resetMessage && <p className="status">{resetMessage}</p>}
+                <p className="muted">All previous sign-ins were revoked — sign in with your new password.</p>
+              </>
+            )}
+            <p><button type="button" className="linklike" onClick={() => { setShowReset(false); setResetStep(1); setResetMessage(""); setError(""); }}>← Back to staff sign-in</button></p>
+          </div>
+        ) : <>
           <form onSubmit={login} className="form-card">
             <label>Email or username<input value={username} onChange={(ev) => setUsername(ev.target.value)} required autoComplete="username" /></label>
             <label>Password<input type="password" value={password} onChange={(ev) => setPassword(ev.target.value)} required autoComplete="current-password" /></label>
             {error && <p className="error">{error}</p>}
             <button type="submit" className="btn primary">Continue securely</button>
+            <p><button type="button" className="linklike" onClick={() => { setShowReset(true); setError(""); }}>Forgot your password?</button></p>
             <div className="auth-divider"><span>or continue with</span></div><div id="google-staff-signin" />
             {!import.meta.env.VITE_GOOGLE_CLIENT_ID && <p className="muted">Google sign-in becomes available when the Google OAuth client ID is configured.</p>}
           </form>

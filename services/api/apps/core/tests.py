@@ -2,7 +2,7 @@ import re
 
 from django.contrib.auth import get_user_model
 from django.core import mail
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from . import staff_auth
@@ -357,3 +357,88 @@ class SupabaseStorageTests(TestCase):
         s = self._storage()
         with mock.patch("apps.core.supabase_storage.urllib.request.urlopen", fake_urlopen):
             self.assertFalse(s.exists("missing.png"))
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class PasswordResetTests(TestCase):
+    """Reset requires the one-time code emailed to the account address."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.client = APIClient()
+        User = get_user_model()
+        self.user = User.objects.create_user("resetter", "reset@x.co.ke", "OldPass-Atlas-42!")
+
+    def _request_code(self, email="reset@x.co.ke"):
+        r = self.client.post("/api/auth/password-reset/request/", {"email": email}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(len(mail.outbox), 1)
+        m = re.search(r"(?<!\d)(\d{6})(?!\d)", mail.outbox[-1].body)
+        self.assertIsNotNone(m, mail.outbox[-1].body)
+        return m.group(1)
+
+    def _confirm(self, code, new_password="NewPass-Vortex-99!"):
+        return self.client.post("/api/auth/password-reset/confirm/",
+                                {"email": "reset@x.co.ke", "code": code,
+                                 "new_password": new_password}, format="json")
+
+    def test_full_reset_flow_revokes_tokens(self):
+        from rest_framework.authtoken.models import Token
+        token, _ = Token.objects.get_or_create(user=self.user)
+        code = self._request_code()
+        r = self._confirm(code)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("NewPass-Vortex-99!"))
+        self.assertFalse(self.user.check_password("OldPass-Atlas-42!"))
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        self.assertIn(c.get("/api/memberships/me/").status_code, (401, 403))
+
+    def test_unknown_email_generic_and_no_challenge(self):
+        from .models import PasswordResetChallenge
+        r = self.client.post("/api/auth/password-reset/request/",
+                             {"email": "ghost@x.co.ke"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(PasswordResetChallenge.objects.count(), 0)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_wrong_code_attempts_lock_out(self):
+        code = self._request_code()
+        wrong = "000001" if code != "000001" else "000002"
+        for _ in range(6):
+            self.assertEqual(self._confirm(wrong).status_code, 400)
+        self.assertEqual(self._confirm(code).status_code, 400)  # locked after >5 attempts
+
+    def test_expired_code_rejected(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import PasswordResetChallenge
+        code = self._request_code()
+        PasswordResetChallenge.objects.all().update(expires_at=timezone.now() - timedelta(minutes=1))
+        self.assertEqual(self._confirm(code).status_code, 400)
+
+    def test_weak_new_password_rejected(self):
+        code = self._request_code()
+        r = self._confirm(code, new_password="12345678")
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn("too weak", r.json()["message"].lower())
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("OldPass-Atlas-42!"))
+
+    def test_staff_reset_then_login_still_challenged(self):
+        User = get_user_model()
+        staff = User.objects.create_user("resetstaff", "rstaff@x.co.ke", "OldPass-Atlas-42!")
+        staff.is_staff = True
+        staff.save()
+        code = self._request_code("rstaff@x.co.ke")
+        r = self.client.post("/api/auth/password-reset/confirm/",
+                             {"email": "rstaff@x.co.ke", "code": code,
+                              "new_password": "NewPass-Vortex-99!"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        login = self.client.post("/api/auth/staff/",
+                                 {"username": "resetstaff", "password": "NewPass-Vortex-99!"}, format="json")
+        self.assertEqual(login.status_code, 200, login.content)
+        self.assertIn("challenge", login.json())  # OTP/TOTP gate still applies

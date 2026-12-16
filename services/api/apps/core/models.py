@@ -49,6 +49,16 @@ class StaffChallenge(TimeStampedModel):
     attempts = models.PositiveSmallIntegerField(default=0)
 
 
+class PasswordResetChallenge(TimeStampedModel):
+    """One-time code proving ownership of the account email during reset."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name="password_reset_challenges")
+    code_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField(db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+
 class StaffInvite(TimeStampedModel):
     email = models.EmailField(db_index=True)
     role = models.CharField(max_length=80)

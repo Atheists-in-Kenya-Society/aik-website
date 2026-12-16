@@ -55,6 +55,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const api = {
   logout: () =>
     request<{ success: boolean }>("/api/auth/logout/", { method: "POST" }),
+  requestPasswordReset: (email: string) =>
+    request<{ success: boolean; message: string }>("/api/auth/password-reset/request/", {
+      method: "POST", body: JSON.stringify({ email }),
+    }),
+  confirmPasswordReset: (email: string, code: string, newPassword: string) =>
+    request<{ success: boolean; message: string }>("/api/auth/password-reset/confirm/", {
+      method: "POST", body: JSON.stringify({ email, code, new_password: newPassword }),
+    }),
 
   // Memberships service
   saveMembershipDraft: (data: Record<string, unknown>) =>

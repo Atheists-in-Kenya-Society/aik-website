@@ -163,7 +163,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardResultsSetPagination",
     "PAGE_SIZE": 15,
-    "DEFAULT_THROTTLE_RATES": {"anon": "100/hour", "public_write": "60/min", "tracking": "600/min", "staff_auth": "10/min", "staff_verify": "10/min", "login": "10/min"},
+    "DEFAULT_THROTTLE_RATES": {"anon": "100/hour", "public_write": "60/min", "tracking": "600/min", "staff_auth": "10/min", "staff_verify": "10/min", "login": "10/min", "pwd_reset": "10/min"},
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",

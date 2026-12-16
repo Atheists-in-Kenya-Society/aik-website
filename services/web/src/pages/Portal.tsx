@@ -21,7 +21,12 @@ export default function Portal() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "reset">("login");
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetCode, setResetCode] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetStep, setResetStep] = useState<1 | 2 | 3>(1);
+  const [resetMessage, setResetMessage] = useState("");
   const [error, setError] = useState("");
   const [me, setMe] = useState<MeResponse | null>(null);
   const [receipts, setReceipts] = useState<AdminPayment[]>([]);
@@ -121,26 +126,102 @@ export default function Portal() {
             Create account
           </button>
         </div>
-        <form onSubmit={submitAuth} className="form-card">
-          <label>
-            Username
-            <input value={username} onChange={(e) => setUsername(e.target.value)} required autoComplete="username" />
-          </label>
-          {mode === "register" && (
+        {mode === "reset" ? (
+          <div className="form-card">
+            <h2>Reset your password</h2>
+            <p className="muted">
+              Enter the email on your account — we’ll send a one-time code to it.
+              Entering that code confirms it’s you and lets you set a new password.
+              Codes expire in 15 minutes; every device will be signed out after a reset.
+            </p>
+            {resetStep === 1 && (
+              <form onSubmit={async (e) => {
+                e.preventDefault();
+                setError(""); setResetMessage("");
+                try {
+                  const res = await api.requestPasswordReset(resetEmail.trim());
+                  setResetMessage(res.message);
+                  setResetStep(2);
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not request a reset code.");
+                }
+              }}>
+                <label>
+                  Account email
+                  <input type="email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} required autoComplete="email" />
+                </label>
+                {resetMessage && <p className="status">{resetMessage}</p>}
+                {error && <p className="error">{error}</p>}
+                <button type="submit" className="btn primary">Send reset code</button>
+              </form>
+            )}
+            {resetStep === 2 && (
+              <form onSubmit={async (e) => {
+                e.preventDefault();
+                setError("");
+                try {
+                  const res = await api.confirmPasswordReset(resetEmail.trim(), resetCode.trim(), resetNewPassword);
+                  setResetMessage(res.message);
+                  setResetStep(3);
+                  setResetCode(""); setResetNewPassword("");
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not reset your password.");
+                }
+              }}>
+                <label>
+                  One-time code from your email
+                  <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={resetCode} onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ""))} required />
+                </label>
+                <label>
+                  New password (12+ characters)
+                  <input type="password" value={resetNewPassword} onChange={(e) => setResetNewPassword(e.target.value)} required autoComplete="new-password" minLength={12} />
+                </label>
+                {resetMessage && <p className="status">{resetMessage}</p>}
+                {error && <p className="error">{error}</p>}
+                <button type="submit" className="btn primary">Set new password</button>
+              </form>
+            )}
+            {resetStep === 3 && (
+              <>
+                {resetMessage && <p className="status">{resetMessage}</p>}
+                <p className="muted">For your security you’ve been signed out everywhere — sign in with the new password.</p>
+              </>
+            )}
+            <p>
+              <button type="button" className="linklike" onClick={() => { setMode("login"); setResetStep(1); setResetMessage(""); setError(""); }}>
+                ← Back to sign in
+              </button>
+            </p>
+          </div>
+        ) : (
+          <form onSubmit={submitAuth} className="form-card">
             <label>
-              Email
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              Username
+              <input value={username} onChange={(e) => setUsername(e.target.value)} required autoComplete="username" />
             </label>
-          )}
-          <label>
-            Password
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
-          </label>
-          {error && <p className="error">{error}</p>}
-          <button type="submit" className="btn primary">
-            {mode === "login" ? "Sign in" : "Create account"}
-          </button>
-        </form>
+            {mode === "register" && (
+              <label>
+                Email
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              </label>
+            )}
+            <label>
+              Password
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+            </label>
+            {error && <p className="error">{error}</p>}
+            <button type="submit" className="btn primary">
+              {mode === "login" ? "Sign in" : "Create account"}
+            </button>
+            {mode === "login" && (
+              <p>
+                <button type="button" className="linklike" onClick={() => { setMode("reset"); setError(""); }}>
+                  Forgot your password?
+                </button>
+              </p>
+            )}
+          </form>
+        )}
       </main>
     );
   }
