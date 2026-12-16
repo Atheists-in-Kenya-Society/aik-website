@@ -12,7 +12,7 @@ from apps.core.permissions import staff_role
 from apps.payments.daraja import DarajaError
 from . import services
 from .models import Bundle, BundleItem, Category, Discount, Order, Product, ProductImage, Review
-from .serializers import (BundleSerializer, CategorySerializer, CheckoutSerializer,
+from .serializers import (BundleSerializer, CategorySerializer, CheckoutCartSerializer, CheckoutSerializer,
                           DiscountSerializer, OrderSerializer, ProductImageSerializer,
                           ProductSerializer, ReviewSerializer)
 
@@ -221,3 +221,64 @@ class ShopStatsView(APIView):
 
     def get(self, request):
         return Response(services.shop_stats())
+
+
+class CartCheckoutView(APIView):
+    """One STK Push for the whole cart (products and/or bundles)."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [PublicWriteThrottle]
+
+    def post(self, request):
+        if isinstance(request.data, dict) and request.data.get("website"):
+            return Response({"success": True}, status=status.HTTP_202_ACCEPTED)
+        serializer = CheckoutCartSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        items = [(i.get("product"), i.get("bundle"), i.get("quantity", 1)) for i in d["items"]]
+        try:
+            orders, payment = services.place_cart_order(
+                items=items, phone=d["phone"], email=d.get("email", ""),
+                name=d.get("name", ""), discount_code=d.get("discount_code", ""))
+        except (ValueError, DarajaError) as exc:
+            return Response({"success": False, "message": str(exc)}, status=422)
+        return Response({
+            "success": True,
+            "references": [o.reference for o in orders],
+            "checkout_id": payment.checkout_id, "payment_id": payment.id,
+            "amount_ksh": payment.amount_ksh,
+            "discount_amount_ksh": sum(o.discount_amount_ksh for o in orders),
+        }, status=status.HTTP_201_CREATED)
+
+
+class OrderHistoryView(APIView):
+    """Buyer order history + shipment progress (match by email and/or phone)."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = []
+
+    def get(self, request):
+        email = (request.query_params.get("email", "") or "").strip().lower()
+        phone_raw = (request.query_params.get("phone", "") or "").strip()
+        from apps.core.phones import normalize_ke_phone
+        phone = normalize_ke_phone(phone_raw) if phone_raw else ""
+        if not email and not phone:
+            return Response({"success": False, "message": "Provide the email or phone used at checkout."}, status=422)
+        qs = Order.objects.select_related("product", "bundle", "discount").order_by("-created_at")
+        if email and phone:
+            qs = qs.filter(email__iexact=email, phone=phone)
+        elif email:
+            qs = qs.filter(email__iexact=email)
+        else:
+            qs = qs.filter(phone=phone)
+        steps = ["pending_payment", "paid", "processing", "shipped", "delivered"]
+        results = []
+        for o in qs[:25]:
+            results.append({
+                **OrderSerializer(o).data,
+                "progress_step": steps.index(o.status) if o.status in steps else -1,
+                "progress_steps": steps,
+            })
+        return Response({"success": True, "results": results})

@@ -27,7 +27,7 @@ class MandatorySetupTokenAuthentication(TokenAuthentication):
         if path.startswith("/api/") and not any(path.startswith(p) for p in ALLOWED_SUFFIXES):
             from .models import StaffSecurity
             sec = StaffSecurity.objects.filter(user=user).first()
-            if sec and sec.must_setup_2fa and not sec.totp_enabled:
+            if user.is_staff and sec is not None and not sec.totp_enabled:
                 raise PermissionDenied({
                     "success": False,
                     "setup_required": True,

@@ -64,14 +64,28 @@ def place_order(*, product: Product | None = None, bundle: Bundle | None = None,
 
 
 def mark_order_paid(payment: Payment) -> Order | None:
-    order = Order.objects.filter(payment=payment).select_related("product", "bundle").first()
-    if order is None or order.status in (Order.Status.PAID, Order.Status.FULFILLED,
-                                         Order.Status.SHIPPED, Order.Status.DELIVERED):
-        return order
-    order.status = Order.Status.PAID
-    order.save(update_fields=["status", "updated_at"])
-    if order.discount_id:
-        Discount.objects.filter(pk=order.discount_id).update(used_count=order.discount.used_count + 1)
+    orders = list(Order.objects.filter(payment=payment).select_related("product", "bundle"))
+    if not orders:
+        return None
+    first = orders[0]
+    if all(o.status in (Order.Status.PAID, Order.Status.FULFILLED,
+                        Order.Status.SHIPPED, Order.Status.DELIVERED) for o in orders):
+        return first
+    for order in orders:
+        if order.status in (Order.Status.PAID, Order.Status.FULFILLED,
+                            Order.Status.SHIPPED, Order.Status.DELIVERED):
+            continue
+        order.status = Order.Status.PAID
+        order.save(update_fields=["status", "updated_at"])
+        _decrement_stock(order)
+    discounted = next((o for o in orders if o.discount_id), None)
+    if discounted is not None:
+        Discount.objects.filter(pk=discounted.discount_id).update(
+            used_count=discounted.discount.used_count + 1)
+    return first
+
+
+def _decrement_stock(order: Order) -> None:
     if order.bundle_id:
         for item in order.bundle.bundleitem_set.all():
             if item.product.stock:
@@ -80,7 +94,6 @@ def mark_order_paid(payment: Payment) -> Order | None:
     elif order.product is not None and order.product.stock:
         Product.objects.filter(pk=order.product.pk).update(
             stock=max(0, order.product.stock - order.quantity))
-    return order
 
 
 def notify_order_update(order: Order, *, message: str = "", author=None) -> Order:
@@ -118,3 +131,59 @@ def shop_stats() -> dict:
         "reviews_avg": reviews.aggregate(a=Avg("rating"))["a"],
         "bundles_sold": Order.objects.filter(bundle__isnull=False, status__in=["paid", "shipped", "delivered", "fulfilled"]).count(),
     }
+
+
+def place_cart_order(*, items, phone: str, email: str = "", name: str = "",
+                     discount_code: str = "", client=None):
+    """One STK payment for a whole cart. `items` = [(product_or_None, bundle_or_None, qty), ...]"""
+    from apps.payments import services as payments
+    from apps.payments.models import Payment
+
+    lines = []  # (anchor_product, bundle, qty, line_subtotal)
+    subtotal = 0
+    for product, bundle, qty in items:
+        qty = max(1, min(20, int(qty)))
+        if bundle is not None:
+            if not bundle.is_active:
+                raise ValueError(f"Bundle {bundle.name} is not available.")
+            line_items = list(bundle.bundleitem_set.select_related("product"))
+            if not line_items:
+                raise ValueError(f"Bundle {bundle.name} has no products.")
+            for item in line_items:
+                if item.product.stock and item.product.stock < item.quantity * qty:
+                    raise ValueError(f"Not enough stock for {item.product.name}.")
+            unit = bundle.price_ksh or sum(i.product.price_ksh * i.quantity for i in line_items)
+            anchor = line_items[0].product
+            lines.append((anchor, bundle, qty, unit * qty))
+            subtotal += unit * qty
+        else:
+            if not product.is_active:
+                raise ValueError(f"{product.name} is not available.")
+            if product.stock and qty > product.stock:
+                raise ValueError(f"Not enough stock for {product.name}.")
+            lines.append((product, None, qty, product.price_ksh * qty))
+            subtotal += product.price_ksh * qty
+
+    discount, discount_amount = resolve_discount(discount_code, subtotal)
+    total = max(1, subtotal - discount_amount)
+
+    # Distribute the discount across lines (last line absorbs rounding)
+    orders = []
+    remaining_discount = discount_amount
+    for i, (anchor, bundle, qty, line_total) in enumerate(lines):
+        share = remaining_discount if i == len(lines) - 1 else round(discount_amount * line_total / subtotal) if subtotal else 0
+        share = max(0, min(share, line_total))
+        remaining_discount -= share
+        orders.append(Order.objects.create(
+            product=anchor, bundle=bundle, quantity=qty, amount_ksh=max(0, line_total - share),
+            discount=discount if i == 0 else None, discount_amount_ksh=share if i == 0 else 0,
+            phone=phone, email=email, name=name))
+
+    payment = payments.initiate_stk(
+        purpose=Payment.Purpose.SHOP, amount_ksh=total, phone=phone,
+        email=email, name=name, external_ref=orders[0].reference,
+        description="AIK Shop Cart", client=client)
+    for order in orders:
+        order.payment = payment
+        order.save(update_fields=["payment", "updated_at"])
+    return orders, payment

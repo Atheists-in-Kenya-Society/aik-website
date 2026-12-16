@@ -175,6 +175,14 @@ export const api = {
     request<{ success: boolean; status: string; payment_status: string | null; mpesa_receipt: string | null }>(
       `/api/shop/orders/${encodeURIComponent(reference)}/?phone=${encodeURIComponent(phone)}`,
     ),
+  checkoutCart: (data: Record<string, unknown>) =>
+    request<{ success: boolean; references: string[]; checkout_id: string; amount_ksh: number; discount_amount_ksh: number }>(
+      "/api/shop/checkout-cart/", { method: "POST", body: JSON.stringify(data) },
+    ),
+  orderHistory: (email: string, phone: string) =>
+    request<{ success: boolean; results: Record<string, unknown>[] }>(
+      `/api/shop/history/?email=${encodeURIComponent(email)}&phone=${encodeURIComponent(phone)}`,
+    ),
   shopCheckout: (data: Record<string, unknown>) =>
     request<StkInitiated & { reference: string; discount_amount_ksh?: number }>("/api/shop/checkout/", {
       method: "POST",

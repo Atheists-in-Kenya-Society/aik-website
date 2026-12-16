@@ -380,3 +380,22 @@ per-message from the outbox; members carry an optional staff-set
   (PDF/Word/PowerPoint/desktop files via the shared uploader);
   reply, forward-to-conversation, voice-note recording, typing
   indicators and own-message deletion over WebSocket + REST.
+
+## Cart, history & mandatory staff 2FA
+
+- **Cart checkout** (`POST /api/shop/checkout-cart/`): one STK Push for
+  the whole cart (products and/or bundles, one discount code), orders
+  created per line sharing the payment; stock decrements and discount
+  usage apply once when paid. Buyers track progress at
+  `GET /api/shop/history/?email=&phone=` (paid → processing → shipped
+  → delivered, carrier + tracking code).
+- **Mandatory TOTP**: every staff account without an authenticator is
+  locked to the Security endpoints by
+  `MandatorySetupTokenAuthentication` until setup completes; the
+  portal mirrors this with its forced-setup gate.
+- **Google + mail activation**: `GOOGLE_CLIENT_ID` in `.env` feeds both
+  the API (`GOOGLE_OAUTH_CLIENT_ID`) and the web build
+  (`VITE_GOOGLE_CLIENT_ID` build arg) for GIS sign-in; SMTP settings
+  (`EMAIL_HOST/PORT/USER/PASSWORD`, TLS on 587 / SSL on 465) auto-select
+  the SMTP backend when `EMAIL_HOST` is set. Compose passes `.env`
+  into the API container via `env_file`.

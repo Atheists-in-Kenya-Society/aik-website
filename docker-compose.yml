@@ -18,6 +18,8 @@ services:
 
   api:
     build: ./services/api
+    env_file:
+      - .env
     environment:
       REDIS_URL: redis://redis:6379/0
       DB_ENGINE: postgres
@@ -47,7 +49,10 @@ services:
       - "8000:8000"
 
   web:
-    build: ./services/web
+    build:
+      context: ./services/web
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     volumes:
       - media_data:/media-files:ro
     depends_on:

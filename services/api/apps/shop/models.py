@@ -45,8 +45,8 @@ class Order(TimeStampedModel):
     email = models.EmailField(blank=True)
     name = models.CharField(max_length=190, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING_PAYMENT, db_index=True)
-    payment = models.OneToOneField("payments.Payment", null=True, blank=True, on_delete=models.SET_NULL,
-                                   related_name="shop_order")
+    payment = models.ForeignKey("payments.Payment", null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="shop_orders")
     bundle = models.ForeignKey("Bundle", null=True, blank=True, on_delete=models.SET_NULL, related_name="orders")
     discount = models.ForeignKey("Discount", null=True, blank=True, on_delete=models.SET_NULL, related_name="orders")
     discount_amount_ksh = models.PositiveIntegerField(default=0)

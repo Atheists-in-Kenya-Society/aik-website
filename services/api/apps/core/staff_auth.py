@@ -139,7 +139,7 @@ class StaffVerifyView(APIView):
             return Response({"message": "Code is invalid or expired."}, status=status.HTTP_400_BAD_REQUEST)
         user, token = result
         sec = StaffSecurity.objects.filter(user=user).first()
-        setup_required = bool(sec and sec.must_setup_2fa and not sec.totp_enabled)
+        setup_required = bool(user.is_staff and not (sec and sec.totp_enabled))
         return Response({"token": token, "username": user.get_username(),
                          "setup_required": setup_required,
                          "email_verified": bool(sec and sec.email_verified)})
@@ -235,7 +235,7 @@ class StaffSecurityView(APIView):
                          "groups": list(request.user.groups.values_list("name", flat=True)),
                          "totp_enabled": security.totp_enabled, "email_verified": bool(request.user.email),
                          "email_otp_verified": security.email_verified,
-                         "must_setup_2fa": security.must_setup_2fa,
+                         "must_setup_2fa": bool(security.must_setup_2fa or not security.totp_enabled),
                          "backup_codes_remaining": len(security.backup_code_hashes or [])})
 
     def post(self, request):

@@ -115,3 +115,37 @@ class SlugDetailTests(TestCase):
         r = self.client.get(f"/api/shop/products/{p.slug}/")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(r.json()["slug"], "aik-cap")
+
+
+class CartCheckoutTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.product = Product.objects.create(name="AIK T-shirt", slug="aik-tshirt", price_ksh=800, stock=5)
+
+    def test_cart_single_payment_and_stock(self):
+        from unittest.mock import patch
+        from apps.payments.tests import FakeDaraja, callback_payload
+        with patch("apps.payments.services.get_client", return_value=FakeDaraja("ws_CO_CART1")):
+            r = self.client.post("/api/shop/checkout-cart/",
+                                 {"items": [{"product": self.product.id, "quantity": 2}],
+                                  "phone": "0712345678", "email": "cart@x.co.ke"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["amount_ksh"], 1600)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post("/api/payments/daraja/callback/",
+                             callback_payload(checkout_id="ws_CO_CART1"), format="json")
+        order = Order.objects.get()
+        self.assertEqual(order.status, Order.Status.PAID)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 3)
+
+    def test_order_history_lookup(self):
+        Order.objects.create(product=self.product, quantity=1, amount_ksh=800,
+                             phone="254712345678", email="hist@x.co.ke", status=Order.Status.SHIPPED,
+                             shipment_carrier="CourierCo", shipment_tracking_code="TRK1")
+        r = self.client.get("/api/shop/order-history/", {"email": "hist@x.co.ke", "phone": "0712345678"})
+        self.assertEqual(r.status_code, 404)  # path is /history/ under shop prefix
+        r = self.client.get("/api/shop/history/", {"email": "hist@x.co.ke", "phone": "0712345678"})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["results"][0]["shipment_tracking_code"], "TRK1")
+        self.assertEqual(r.json()["results"][0]["progress_step"], 3)

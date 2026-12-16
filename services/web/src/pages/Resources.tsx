@@ -39,20 +39,24 @@ export default function Resources() {
       </p>
       {error && <p className="error">{error}</p>}
 
-      <label>
-        Filter by type
-        <select value={kind} onChange={(e) => setKind(e.target.value)}>
-          {KINDS.map((k) => (
-            <option key={k} value={k}>
-              {k === "" ? "All" : k.toUpperCase()}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="filter-tabs" role="tablist" aria-label="Filter resources by type">
+        {KINDS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={kind === k}
+            className={kind === k ? "filter-tab active" : "filter-tab"}
+            onClick={() => setKind(k)}
+          >
+            {k === "" ? "All" : k.replace(/_/g, " ")}
+          </button>
+        ))}
+      </div>
 
       <div className="card-grid">
         {resources.map((r) => (
-          <article key={r.id}>
+          <article key={r.id} className="media-card">
             <p className="muted">
               {r.kind.toUpperCase()}
               {r.year ? ` · ${r.year}` : ""}

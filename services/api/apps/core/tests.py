@@ -208,3 +208,15 @@ class ProfileTests(TestCase):
         self.assertNotEqual(rot.json()["token"], old.key)
         stale = APIClient(); stale.credentials(HTTP_AUTHORIZATION=f"Token {old.key}")
         self.assertIn(stale.get("/api/memberships/").status_code, (401, 403))
+
+
+class MandatoryTotpAllStaffTests(TestCase):
+    def test_staff_without_totp_blocked_even_without_flag(self):
+        from rest_framework.authtoken.models import Token
+        user = get_user_model().objects.create_user("nototp", "n@x.co.ke", "password12345")
+        user.is_staff = True; user.save()
+        StaffSecurity.objects.get_or_create(user=user)  # must_setup_2fa defaults False
+        token, _ = Token.objects.get_or_create(user=user)
+        c = APIClient(); c.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        blocked = c.get("/api/memberships/")
+        self.assertEqual(blocked.status_code, 403, blocked.content)

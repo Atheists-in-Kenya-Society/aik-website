@@ -53,15 +53,21 @@ export default function Media() {
       </p>
       {error && <p className="error">{error}</p>}
 
+      <div className="filter-tabs" role="tablist" aria-label="Filter by type">
+        {KINDS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={kind === k}
+            className={kind === k ? "filter-tab active" : "filter-tab"}
+            onClick={() => setKind(k)}
+          >
+            {k === "" ? "All" : k.replace(/_/g, " ")}
+          </button>
+        ))}
+      </div>
       <div className="cta-row">
-        <label>
-          Type{" "}
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            {KINDS.map((k) => (
-              <option key={k} value={k}>{k === "" ? "All types" : k.replace(/_/g, " ")}</option>
-            ))}
-          </select>
-        </label>
         <label>
           Search{" "}
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title or creator…" />
@@ -96,8 +102,8 @@ export default function Media() {
 
       <div className="card-grid">
         {visible.map((i) => (
-          <article key={i.slug}>
-            {i.image_url && <img src={i.image_url} alt="" style={{ maxWidth: "100%", borderRadius: 8 }} />}
+          <article key={i.slug} className="media-card">
+            {i.image_url && <img src={i.image_url} alt="" className="media-card-img" />}
             <p className="muted">
               {i.kind.replace(/_/g, " ")} · {i.origin === "created" ? "AIK created" : "AIK endorses"}
               {i.access === "members" ? " · members" : ""}
