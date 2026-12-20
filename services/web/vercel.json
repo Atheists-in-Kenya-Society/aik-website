@@ -2,8 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "routes": [
     { "handle": "filesystem" },
-    { "src": "/api/.*", "status": 404 },
-    { "src": "/media/.*", "status": 404 },
+    { "src": "/api/(.*)", "dest": "https://p01--towering-join--tv69wbtl7fnq.code.run/api/$1" },
+    { "src": "/media/(.*)", "dest": "https://p01--towering-join--tv69wbtl7fnq.code.run/media/$1" },
     { "src": "/ws/.*", "status": 404 },
     { "src": "/.*", "dest": "/index.html" }
   ]
