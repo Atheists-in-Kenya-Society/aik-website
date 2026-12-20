@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { api } from "./api/client";
+import { SkeletonList } from "./components/Skeleton";
 
 import Home from "./pages/Home";
 
@@ -90,9 +91,21 @@ function pageFromPath(pathname: string): Page {
   return found ? found[0] : "home";
 }
 
+function initialTheme(): "light" | "dark" {
+  const saved = localStorage.getItem("aik_theme");
+  if (saved === "dark" || saved === "light") return saved;
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
 export default function App() {
   const [page, setPage] = useState<Page>(() => pageFromPath(window.location.pathname));
   const [maintenance, setMaintenance] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">(initialTheme);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("aik_theme", theme);
+  }, [theme]);
 
   useEffect(() => {
     api.publicSettings()
@@ -135,13 +148,22 @@ export default function App() {
               {n.label}
             </button>
           ))}
+          <button
+            className="btn small theme-toggle"
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={theme === "dark" ? "Light mode" : "Dark mode"}
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          >
+            {theme === "dark" ? "☀︎" : "☾"}
+          </button>
           <button className="btn donate small" onClick={() => go("donate")}>
             Donate
           </button>
         </nav>
       </header>}
 
-      <Suspense fallback={<main className="narrow"><p className="muted" role="status">Loading…</p></main>}>
+      <div key={page} className="page-fade">
+      <Suspense fallback={<main className="narrow"><SkeletonList rows={4} /></main>}>
         {page === "home" && <Home go={go} />}
         {page === "join" && <Join />}
         {page === "donate" && <Donate />}
@@ -165,6 +187,7 @@ export default function App() {
         {page === "portal" && <Portal />}
         {page === "admin" && <Admin onPreview={() => go("home")} />}
       </Suspense>
+      </div>
 
       {page !== "admin" && <ConsentBanner />}
       {page !== "admin" && <footer className="site-footer">

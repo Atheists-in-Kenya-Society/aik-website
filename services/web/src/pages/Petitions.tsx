@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import CmsSections from "../components/CmsSections";
+import { SkeletonGrid } from "../components/Skeleton";
 
 import { api } from "../api/client";
 import type { Petition } from "../api/types";
@@ -10,6 +11,7 @@ export default function Petitions() {
   const [petitions, setPetitions] = useState<Petition[]>([]);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Petition | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const [petitionsOpen, setPetitionsOpen] = useState(true);
   useEffect(() => { api.publicSettings().then((s) => setPetitionsOpen(s.petitions_open !== false)).catch(() => undefined); }, []);
@@ -17,7 +19,8 @@ export default function Petitions() {
     api
       .listPetitions()
       .then((r) => setPetitions(r.results.filter((p) => p.status !== "draft")))
-      .catch(() => setError("Could not load petitions right now."));
+      .catch(() => setError("Could not load petitions right now."))
+      .finally(() => setLoading(false));
   }, []);
 
   return (
@@ -30,7 +33,8 @@ export default function Petitions() {
         your phone or email.
       </p>
       {error && <p className="error">{error}</p>}
-      <div className="card-grid">
+      {loading && <SkeletonGrid cards={4} />}
+      <div className="card-grid" hidden={loading}>
         {petitions.map((p) => (
           <article key={p.slug} className="petition-card">
             {p.image_url && <a href={`/petitions/${p.slug}`} aria-label={`Open petition: ${p.title}`}><img loading="lazy" decoding="async" src={p.image_url} alt="" style={{ maxWidth: "100%", borderRadius: 8 }} /></a>}
@@ -57,7 +61,7 @@ export default function Petitions() {
           </article>
         ))}
       </div>
-      {petitions.length === 0 && !error && <p>No open petitions right now — subscribe to updates below.</p>}
+      {!loading && petitions.length === 0 && !error && <p>No open petitions right now — subscribe to updates below.</p>}
 
       {selected && <PetitionDetail petition={selected} onSigned={() => {
         api.listPetitions().then((r) => {

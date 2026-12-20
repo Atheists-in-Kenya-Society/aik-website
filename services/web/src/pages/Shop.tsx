@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import CmsSections from "../components/CmsSections";
+import { SkeletonGrid } from "../components/Skeleton";
 
 import { api } from "../api/client";
 import type { ShopProduct } from "../api/types";
@@ -33,6 +34,7 @@ export default function Shop() {
     return list;
   }, [products, shopQuery, shopCategory, shopSort]);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [cart, setCart] = useState<CartItem[]>(() => loadCart());
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [histEmail, setHistEmail] = useState("");
@@ -51,7 +53,8 @@ export default function Shop() {
     api
       .listProducts()
       .then((r) => setProducts(r.results))
-      .catch(() => setError("Shop is loading — please try again shortly."));
+      .catch(() => setError("Shop is loading — please try again shortly."))
+      .finally(() => setLoading(false));
   }, []);
 
   return (
@@ -88,7 +91,8 @@ export default function Shop() {
         </div>
       </div>
       {error && <p className="error">{error}</p>}
-      <div className="shop-grid">
+      {loading && <SkeletonGrid cards={6} />}
+      <div className="shop-grid" hidden={loading}>
         {visibleProducts.map((p) => {
           const img = p.images?.[0]?.file || p.images?.[0]?.external_url || p.image_url;
           const discounted = p.active_discount_percent
@@ -123,7 +127,7 @@ export default function Shop() {
           );
         })}
       </div>
-      {visibleProducts.length === 0 && !error && <p className="muted">No products match — try a different search or category.</p>}
+      {!loading && visibleProducts.length === 0 && !error && <p className="muted">No products match — try a different search or category.</p>}
 
       {ordersOpen && (
         <section className="form-card orders-panel" aria-label="Order history">

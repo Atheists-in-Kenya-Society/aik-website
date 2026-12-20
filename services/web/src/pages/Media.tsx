@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import CmsSections from "../components/CmsSections";
+import { SkeletonGrid } from "../components/Skeleton";
 
 import { api, getToken } from "../api/client";
 import type { MediaItem } from "../api/types";
@@ -16,6 +17,7 @@ export default function Media() {
   const [kind, setKind] = useState("");
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [playing, setPlaying] = useState<{ item: MediaItem; embed: string | null; external: string | null; file: string | null } | null>(null);
   const isMember = Boolean(getToken());
 
@@ -23,7 +25,8 @@ export default function Media() {
     api
       .listMedia()
       .then((r) => setItems(r.results))
-      .catch(() => setError("Could not load the library right now."));
+      .catch(() => setError("Could not load the library right now."))
+      .finally(() => setLoading(false));
   }, []);
 
   const visible = items.filter(
@@ -98,7 +101,8 @@ export default function Media() {
         </section>
       )}
 
-      <div className="card-grid">
+      {loading && <SkeletonGrid cards={6} />}
+      <div className="card-grid" hidden={loading}>
         {visible.map((i) => (
           <article key={i.slug} className="media-card">
             <span className="media-thumb">
@@ -127,7 +131,7 @@ export default function Media() {
           </article>
         ))}
       </div>
-      {visible.length === 0 && !error && <p>Nothing here yet for this filter — check back soon, or sign in if this is a members item.</p>}
+      {!loading && visible.length === 0 && !error && <p>Nothing here yet for this filter — check back soon, or sign in if this is a members item.</p>}
       {isMember && <p className="muted">You&apos;re signed in — members-only items are included above.</p>}
     </main>
   );

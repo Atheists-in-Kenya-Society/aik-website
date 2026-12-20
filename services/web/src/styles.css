@@ -1087,3 +1087,73 @@ main h1 { letter-spacing: -.02em; }
 
 /* Subtle scrollbar */
 * { scrollbar-width: thin; scrollbar-color: rgba(26, 17, 75, .25) transparent; }
+
+/* ==== Page transitions + skeleton loaders ==== */
+.page-fade { animation: aik-page-in .28s ease both; }
+@keyframes aik-page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.skeleton { position: relative; overflow: hidden; display: block; background: rgba(26, 17, 75, .08); border-radius: 10px; }
+.skeleton::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent);
+  animation: aik-shimmer 1.3s infinite;
+}
+@keyframes aik-shimmer { to { transform: translateX(100%); } }
+.skeleton-line { height: .85rem; margin: .4rem 0; }
+.skeleton-img { aspect-ratio: 16/10; width: 100%; margin-bottom: .6rem; }
+.skeleton-card { background: var(--glass); border: 1px solid var(--hairline); border-radius: 14px; padding: 1rem; }
+.skeleton-block { padding: 1rem; margin: .6rem 0; border: 1px solid var(--hairline); border-radius: 12px; }
+.skeleton-stack { display: grid; gap: .8rem; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.theme-toggle { font-size: 1.05rem; line-height: 1; min-width: 2.6rem; }
+[hidden] { display: none !important; }
+
+/* ==== Dark mode (token-driven; full coverage of main surfaces) ==== */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #f2eee6;
+  --muted: #a8aec0;
+  --border: #2c2557;
+  --bg: #0e0a24;
+  --accent: #ffb45e;
+  --brand-orange-dark: #ffb45e;
+  --glass: rgba(23, 17, 52, .82);
+  --hairline: rgba(255, 255, 255, .1);
+  --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, .5);
+  --shadow-lift: 0 24px 48px -20px rgba(0, 0, 0, .6);
+}
+:root[data-theme="dark"] body { color: var(--ink); }
+:root[data-theme="dark"] .site-header { background: rgba(14, 10, 36, .82); }
+:root[data-theme="dark"] .btn { background: rgba(255, 255, 255, .08); color: var(--ink); border-color: rgba(255, 255, 255, .25); }
+:root[data-theme="dark"] .btn:hover { background: rgba(255, 255, 255, .14); }
+:root[data-theme="dark"] .btn.primary:hover { color: #fff; }
+:root[data-theme="dark"] .btn.donate:hover { color: var(--brand-navy); }
+:root[data-theme="dark"] .filter-tab { background: transparent; color: var(--ink); border-color: rgba(255, 255, 255, .28); }
+:root[data-theme="dark"] .filter-tab.active { background: var(--grad-brand); border-color: transparent; color: #fff; }
+:root[data-theme="dark"] .form-card input:not([type="checkbox"]):not([type="file"]),
+:root[data-theme="dark"] .form-card select, :root[data-theme="dark"] .form-card textarea,
+:root[data-theme="dark"] .chat-input-row input, :root[data-theme="dark"] .pw-wrap input,
+:root[data-theme="dark"] .shop-toolbar-tools input, :root[data-theme="dark"] .shop-toolbar-tools select,
+:root[data-theme="dark"] .chat-search {
+  background: #191243; color: var(--ink); border-color: #3a3170;
+}
+:root[data-theme="dark"] .modal-panel, :root[data-theme="dark"] .modal-close { background: #191243; color: var(--ink); }
+:root[data-theme="dark"] .chat-msg.theirs { background: #241c4f; color: var(--ink); }
+:root[data-theme="dark"] .chat-day { background: #191243; border-color: var(--border); color: var(--muted); }
+:root[data-theme="dark"] .whatsapp-pane {
+  background: radial-gradient(circle at 12px 12px, rgba(255, 255, 255, .04) 1.2px, transparent 1.3px) 0 0/26px 26px, #0f0b26 !important;
+}
+:root[data-theme="dark"] .chat-list-panel { background: #120d2e; }
+:root[data-theme="dark"] .chat-conv:hover { background: rgba(255, 255, 255, .06); }
+:root[data-theme="dark"] .chat-conv.active { background: rgba(247, 148, 30, .16); }
+:root[data-theme="dark"] .chat-attach-chip, :root[data-theme="dark"] .thread-msg { background: #241c4f; }
+:root[data-theme="dark"] .chat-reply-bar, :root[data-theme="dark"] .chat-attach-bar, :root[data-theme="dark"] .chat-forward-panel {
+  background: #1c1546; border-color: #3a3170;
+}
+:root[data-theme="dark"] .table th { color: var(--muted); border-color: var(--border); }
+:root[data-theme="dark"] .table td { border-color: var(--border); }
+:root[data-theme="dark"] .join-review { background: #1c1546; }
+:root[data-theme="dark"] .site-footer { background: linear-gradient(180deg, #070414, #0d0926); }
+:root[data-theme="dark"] .consent-banner { background: #191243; color: var(--ink); border: 1px solid var(--border); }
+:root[data-theme="dark"] .ticket-code { background: #241c4f; color: var(--ink); }
+:root[data-theme="dark"] .staff-sidebar { background: #120d2e; }
+:root[data-theme="dark"] .product-card-placeholder, :root[data-theme="dark"] .media-thumb-placeholder { background: linear-gradient(135deg, #241c4f, #0e0a24); }

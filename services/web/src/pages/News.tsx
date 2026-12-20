@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import CmsSections from "../components/CmsSections";
+import { SkeletonGrid } from "../components/Skeleton";
 
 import { api } from "../api/client";
 import { stripBodyText } from "../components/ArticleBody";
@@ -17,12 +18,14 @@ export default function News() {
   const [showOptions, setShowOptions] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     api
       .listArticles()
       .then((r) => setArticles(r.results))
-      .catch(() => setError("Could not load articles right now."));
+      .catch(() => setError("Could not load articles right now."))
+      .finally(() => setLoading(false));
   }, []);
 
   async function subscribe(e: React.FormEvent) {
@@ -92,7 +95,8 @@ export default function News() {
       </form>
 
       {error && articles.length === 0 && <p className="error">{error}</p>}
-      <div className="card-grid">
+      {loading && <SkeletonGrid cards={6} />}
+      <div className="card-grid" hidden={loading}>
         {articles.map((a) => {
           const excerpt = stripBodyText(a);
           const cover = a.cover_image || a.attachment;
@@ -117,7 +121,7 @@ export default function News() {
           );
         })}
       </div>
-      {articles.length === 0 && !error && <p>No published articles yet.</p>}
+      {!loading && articles.length === 0 && !error && <p>No published articles yet.</p>}
     </main>
   );
 }
