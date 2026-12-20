@@ -47,6 +47,8 @@ class StaffSecurity(TimeStampedModel):
     email_verified = models.BooleanField(default=False)
     must_setup_2fa = models.BooleanField(default=False, db_index=True,
                                          help_text="Forced onboarding: portal stays on Security until TOTP is enabled")
+    must_reset_password = models.BooleanField(default=False, db_index=True,
+                                             help_text="Forced onboarding: staff must set a new password before the portal unlocks")
     setup_completed_at = models.DateTimeField(null=True, blank=True)
 
 

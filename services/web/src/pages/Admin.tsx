@@ -142,6 +142,9 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
   const [challengeMethod, setChallengeMethod] = useState<"email" | "totp">("email");
   const [emailHint, setEmailHint] = useState("");
   const [otp, setOtp] = useState("");
+  const [mustSetPassword, setMustSetPassword] = useState(false);
+  const [newStaffPw, setNewStaffPw] = useState("");
+  const [confirmStaffPw, setConfirmStaffPw] = useState("");
   const [showReset, setShowReset] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
   const [resetCode, setResetCode] = useState("");
@@ -360,9 +363,11 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
     try {
       const result = await api.staffVerify(challenge, otp);
       setToken(result.token);
-      if ((result as unknown as Row).setup_required) {
+      const row = result as unknown as Row;
+      if (row.setup_required) {
         setSecurityState({ must_setup_2fa: true, totp_enabled: false });
       }
+      if (row.must_reset_password) setMustSetPassword(true);
       setLoggedIn(true);
       setChallenge("");
     } catch (err) { setError(err instanceof Error ? err.message : "That code is invalid or expired."); }
@@ -499,6 +504,47 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
     fund: (k: keyof typeof fundForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setFundForm({ ...fundForm, [k]: e.target.value }),
   };
+
+  if (mustSetPassword || Boolean(securityState?.must_reset_password)) {
+    return (
+      <main className="narrow staff-auth-page">
+        <span className="eyebrow">AIK staff workspace</span>
+        <h1>Set your password</h1>
+        <p>
+          Your identity is verified. As part of onboarding you must choose your own password
+          before the portal unlocks{forcedSetup ? " (an authenticator setup follows)" : ""}.
+        </p>
+        <form className="form-card" onSubmit={async (ev) => {
+          ev.preventDefault();
+          setError("");
+          if (newStaffPw !== confirmStaffPw) {
+            setError("Passwords do not match — please enter the same password twice.");
+            return;
+          }
+          try {
+            await api.staffSecurity({ action: "set-password", password: newStaffPw });
+            setMustSetPassword(false);
+            setSecurityState((s) => ({ ...(s ?? {}), must_reset_password: false }));
+            setNewStaffPw(""); setConfirmStaffPw("");
+            setNotice("Password set. Continuing with security setup…");
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not set your password.");
+          }
+        }}>
+          <PasswordField label="New password" value={newStaffPw} onChange={setNewStaffPw} required autoComplete="new-password" minLength={12} />
+          <PasswordStrength password={newStaffPw} username={String(securityState?.username ?? "")} email={String(securityState?.email ?? "")} />
+          <PasswordField label="Confirm password" value={confirmStaffPw} onChange={setConfirmStaffPw} required autoComplete="new-password" minLength={12} />
+          {confirmStaffPw && newStaffPw !== confirmStaffPw && <p className="error">Passwords do not match.</p>}
+          {error && <p className="error">{error}</p>}
+          {notice && <p className="status">{notice}</p>}
+          <div className="cta-row">
+            <button type="submit" className="btn primary">Save password &amp; continue</button>
+            <button type="button" className="btn" onClick={() => { void api.logout().catch(() => undefined); setToken(null); setLoggedIn(false); setMustSetPassword(false); }}>Sign out</button>
+          </div>
+        </form>
+      </main>
+    );
+  }
 
   if (forcedSetup) {
     return (

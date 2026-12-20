@@ -557,3 +557,94 @@ class GoogleMemberAuthTests(TestCase):
                         return_value=self._payload("gone@gmail.com")):
             r = self.client.post("/api/auth/google/", {"credential": "whatever"}, format="json")
         self.assertEqual(r.status_code, 403, r.content)
+
+
+class ForcedPasswordResetTests(TestCase):
+    """New staff are forced to set a password before TOTP setup / the portal."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.client = APIClient()
+        User = get_user_model()
+        self.staff = User.objects.create_user("freshstaff", "fresh@x.co.ke", "StartPass-Atlas-42!")
+        self.staff.is_staff = True
+        self.staff.save()
+        self.security = StaffSecurity.objects.create(
+            user=self.staff, must_setup_2fa=True, must_reset_password=True)
+
+    def _login_with_token(self):
+        from rest_framework.authtoken.models import Token
+        token, _ = Token.objects.get_or_create(user=self.staff)
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        return c, token
+
+    def test_verify_reports_must_reset_password(self):
+        from apps.core import staff_auth
+        result = staff_auth.start_challenge(self.staff)
+        code = re.search(r"(\d{6})", mail.outbox[-1].body).group(1)
+        r = self.client.post("/api/auth/staff/verify/",
+                             {"challenge": result["challenge"], "code": code}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["must_reset_password"])
+
+    def test_security_get_exposes_flag(self):
+        c, _ = self._login_with_token()
+        r = c.get("/api/auth/staff/security/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["must_reset_password"])
+
+    def test_set_password_rejects_weak_and_accepts_strong(self):
+        c, token = self._login_with_token()
+        weak = c.post("/api/auth/staff/security/",
+                      {"action": "set-password", "password": "12345678"}, format="json")
+        self.assertEqual(weak.status_code, 400, weak.content)
+        strong = c.post("/api/auth/staff/security/",
+                        {"action": "set-password", "password": "NewPass-Vortex-99!"}, format="json")
+        self.assertEqual(strong.status_code, 200, strong.content)
+        self.staff.refresh_from_db()
+        self.security.refresh_from_db()
+        self.assertTrue(self.staff.check_password("NewPass-Vortex-99!"))
+        self.assertFalse(self.security.must_reset_password)
+        # The calling token survives; the portal remains 2FA-gated.
+        c2 = APIClient()
+        c2.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        gated = c2.get("/api/memberships/")
+        self.assertEqual(gated.status_code, 403, gated.content)
+
+
+class BrandedEmailHtmlTests(TestCase):
+    """Regression: HTML emails must render markup, not show literal tags."""
+
+    def _html(self):
+        msg = mail.outbox[-1]
+        for alt in msg.alternatives:
+            if getattr(alt, "mimetype", None) == "text/html":
+                return alt.content
+        raise AssertionError("email has no text/html alternative")
+
+    def test_staff_otp_html_renders_markup(self):
+        from apps.core import staff_auth
+        User = get_user_model()
+        user = User.objects.create_user("mailstaff", "mailstaff@x.co.ke", "password12345")
+        user.is_staff = True
+        user.save()
+        staff_auth.start_challenge(user)
+        code = re.search(r"(\d{6})", mail.outbox[-1].body).group(1)
+        html = self._html()
+        self.assertIn(f"<strong>{code}</strong>", html)
+        self.assertNotIn("&lt;strong&gt;", html)
+        self.assertNotIn("<br>", mail.outbox[-1].body)  # plain-text part stays plain
+        self.assertIn("Atheists In Kenya Society", html)
+
+    def test_password_reset_html_renders_markup(self):
+        from apps.core.password_reset import _issue_code
+        User = get_user_model()
+        user = User.objects.create_user("mailmember", "mailmember@x.co.ke", "password12345")
+        _issue_code(user)
+        code = re.search(r"(\d{6})", mail.outbox[-1].body).group(1)
+        html = self._html()
+        self.assertIn(f"<strong>{code}</strong>", html)
+        self.assertNotIn("&lt;strong&gt;", html)

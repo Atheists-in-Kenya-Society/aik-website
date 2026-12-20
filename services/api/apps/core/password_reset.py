@@ -37,15 +37,16 @@ def _issue_code(user) -> None:
     PasswordResetChallenge.objects.create(
         user=user, code_hash=digest(f"pwdreset:{code}"),
         expires_at=timezone.now() + timedelta(minutes=ttl))
-    from apps.notifications.branding import branded_html
+    from django.utils.html import escape
+    from apps.notifications.branding import shell_html
     from apps.notifications.providers import send_email as branded_send
     branded_send(
         user.email, "Your AIK password reset code",
         f"Your password reset code is {code}. It expires in {ttl} minutes.\n"
         "Entering this code confirms it's you and lets you set a new password.\n"
         "If you didn't request this, ignore this email — your password has not changed.\n",
-        html_body=branded_html(
-            f"Your password reset code is <strong>{code}</strong>. It expires in {ttl} minutes.<br>"
+        html_body=shell_html(
+            f"Your password reset code is <strong>{escape(code)}</strong>. It expires in {ttl} minutes.<br>"
             "Entering this code confirms it’s you and lets you set a new password.<br>"
             "If you didn’t request this, ignore this email — your password has not changed."))
 

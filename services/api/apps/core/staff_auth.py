@@ -64,13 +64,14 @@ def start_challenge(user):
         expires_at=timezone.now() + timedelta(minutes=ttl),
     )
     if method == "email":
-        from apps.notifications.branding import branded_html
+        from django.utils.html import escape
+        from apps.notifications.branding import shell_html
         from apps.notifications.providers import send_email as _branded_send
         _branded_send(user.email, "Your AIK staff sign-in code",
                       f"Your verification code is {code}. It expires in {ttl} minutes.\n"
                       f"Never share this code — AIK staff will never ask for it.\n",
-                      html_body=branded_html(
-                          f"Your verification code is <strong>{code}</strong>. It expires in {ttl} minutes.<br>"
+                      html_body=shell_html(
+                          f"Your verification code is <strong>{escape(code)}</strong>. It expires in {ttl} minutes.<br>"
                           f"Never share this code — AIK staff will never ask for it."))
     return {"challenge": raw, "method": method, "email_hint": mask_email(user.email), "expires_in": ttl * 60}
 
@@ -154,6 +155,7 @@ class StaffVerifyView(APIView):
         setup_required = bool(user.is_staff and not (sec and sec.totp_enabled))
         return Response({"token": token, "username": user.get_username(),
                          "setup_required": setup_required,
+                         "must_reset_password": bool(sec and sec.must_reset_password),
                          "email_verified": bool(sec and sec.email_verified)})
 
 
@@ -265,13 +267,14 @@ class StaffInviteView(APIView):
         invite = StaffInvite.objects.create(email=email, role=role, token_hash=digest(raw),
                     expires_at=timezone.now() + timedelta(days=7), invited_by=request.user)
         link = request.build_absolute_uri(f"/staff?invite={raw}")
-        from apps.notifications.branding import branded_html
+        from django.utils.html import escape
+        from apps.notifications.branding import shell_html
         from apps.notifications.providers import send_email as _branded_send
         _branded_send(email, "You are invited to the AIK staff portal",
                       f"Accept your AIK staff invitation ({role}): {link}\nThis link expires in 7 days.\n",
-                      html_body=branded_html(
-                          f"You've been invited to join the AIK staff portal as <strong>{role}</strong>.<br>"
-                          f'<a href="{link}">Accept your invitation</a> within 7 days to set your password and complete two-factor setup.'))
+                      html_body=shell_html(
+                          f"You've been invited to join the AIK staff portal as <strong>{escape(role)}</strong>.<br>"
+                          f'<a href="{escape(link)}">Accept your invitation</a> within 7 days to set your password and complete two-factor setup.'))
         return Response({"success": True, "id": invite.id}, status=201)
 
 
@@ -313,11 +316,28 @@ class StaffSecurityView(APIView):
                          "totp_enabled": security.totp_enabled, "email_verified": bool(request.user.email),
                          "email_otp_verified": security.email_verified,
                          "must_setup_2fa": bool(security.must_setup_2fa or not security.totp_enabled),
+                         "must_reset_password": bool(security.must_reset_password),
                          "backup_codes_remaining": len(security.backup_code_hashes or [])})
 
     def post(self, request):
         security, _ = StaffSecurity.objects.get_or_create(user=request.user)
         action = request.data.get("action")
+        if action == "set-password":
+            # Forced onboarding: the user is already authenticated (OTP/TOTP proved
+            # identity); this only replaces the password and clears the flag.
+            try:
+                validate_password(str(request.data.get("password", "")), user=request.user)
+            except PasswordValidationError as exc:
+                return Response({"message": "Password is too weak: " + " ".join(exc.messages)}, status=400)
+            request.user.set_password(str(request.data.get("password", "")))
+            request.user.save(update_fields=["password"])
+            security.must_reset_password = False
+            security.save(update_fields=["must_reset_password", "updated_at"])
+            # Token survives (it is user-scoped, not password-scoped); other
+            # sessions are revoked so the new password is the only one valid.
+            Token.objects.filter(user=request.user).exclude(key=request.auth.key if isinstance(request.auth, Token) else "").delete()
+            audit(request.user, "staff_password_set", "Forced onboarding password set")
+            return Response({"success": True, "must_reset_password": False})
         if action == "setup":
             if security.totp_enabled:
                 return Response({"message": "Authenticator verification is already enabled."}, status=409)

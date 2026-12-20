@@ -84,6 +84,13 @@ class EnquirySerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Enter a valid Kenyan phone number.")
         return phone
 
+    def validate(self, attrs):
+        # New enquiries need at least one reply channel (staff inbox edits skip this).
+        if self.instance is None and not (attrs.get("email") or attrs.get("phone")):
+            raise serializers.ValidationError(
+                "Provide an email or phone number so we can reply to you.")
+        return attrs
+
 
 class InboundEmailSerializer(serializers.ModelSerializer):
     thread_messages = serializers.SerializerMethodField()
