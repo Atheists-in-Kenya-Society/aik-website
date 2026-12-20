@@ -234,6 +234,8 @@ export interface MediaItem {
   description: string;
   external_url: string;
   embed_url: string;
+  topics?: string;
+  series?: string;
   file_url: string | null;
   image_url: string;
   duration_minutes: number | null;

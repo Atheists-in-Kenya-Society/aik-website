@@ -41,7 +41,13 @@ export default function MediaDetail() {
       </p>
       <h1>{item.title}</h1>
       {item.creator && <p className="muted">by {item.creator}</p>}
-      {item.image_url && <img src={item.image_url} alt="" style={{ width: "100%", maxHeight: 420, objectFit: "cover", borderRadius: 14 }} />}
+      {item.image_url && (
+        <div className="media-detail-cover">
+          <img src={item.image_url} alt="" style={{ width: "100%", maxHeight: 420, objectFit: "cover", borderRadius: 14 }} />
+          <span className="media-play-badge" aria-hidden="true">▶</span>
+          <span className="media-kind-badge">{item.kind.replace(/_/g, " ")}</span>
+        </div>
+      )}
 
       {playing ? (
         <section className="player-box">
@@ -61,9 +67,19 @@ export default function MediaDetail() {
       )}
 
       {item.description && <p style={{ marginTop: "1.2rem" }}>{item.description}</p>}
+      <div className="cta-row">
+        <button type="button" className="btn small" onClick={() => {
+          void navigator.clipboard?.writeText(window.location.href);
+        }}>🔗 Copy link</button>
+        {item.external_url && <a className="btn small" href={item.external_url} target="_blank" rel="noreferrer">Original source ↗</a>}
+        {item.topics && <span className="chip">{item.topics}</span>}
+      </div>
       {item.transcript && (
         <section className="form-card">
-          <h2>Transcript</h2>
+          <div className="mail-card-head">
+            <h2>Transcript</h2>
+            <button type="button" className="btn small" onClick={() => void navigator.clipboard?.writeText(item.transcript ?? "")}>Copy transcript</button>
+          </div>
           <p style={{ whiteSpace: "pre-wrap" }}>{item.transcript}</p>
         </section>
       )}
@@ -76,9 +92,15 @@ export default function MediaDetail() {
           <h2>More {item.kind.replace(/_/g, " ")}s</h2>
           <div className="card-grid">
             {related.map((r) => (
-              <article key={r.slug}>
-                <h3><a href={`/media/${r.slug}`}>{r.title}</a></h3>
-                <p className="muted">{r.creator || r.origin}</p>
+              <article key={r.slug} className="media-card">
+                <span className="media-thumb">
+                  {r.image_url ? <img src={r.image_url} alt="" className="media-card-img" loading="lazy" decoding="async" /> : <span className="media-thumb-placeholder" aria-hidden="true">{(r.kind || "?").slice(0, 1).toUpperCase()}</span>}
+                  <span className="media-play-badge" aria-hidden="true">▶</span>
+                </span>
+                <div className="media-card-body">
+                  <h3 className="media-card-title"><a href={`/media/${r.slug}`}>{r.title}</a></h3>
+                  <p className="muted media-card-meta">{r.creator || r.origin}</p>
+                </div>
               </article>
             ))}
           </div>

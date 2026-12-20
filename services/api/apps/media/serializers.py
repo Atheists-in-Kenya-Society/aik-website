@@ -5,6 +5,13 @@ from rest_framework import serializers
 from .models import MediaItem
 
 
+def signed_file_url(item, ttl_minutes=60) -> str:
+    """Expiring, signed URL for a members-only media file (no raw storage URL)."""
+    from django.core import signing
+    sig = signing.dumps({"slug": item.slug}, salt="media-file")
+    return f"/api/media/items/{item.slug}/file/?sig={sig}"
+
+
 def _normalise_embed(item) -> str:
     """Turn YouTube/Spotify watch URLs into embeddable player URLs."""
     url = item.embed_url or ""
@@ -59,6 +66,6 @@ class MediaItemSerializer(serializers.ModelSerializer):
             return None
         if obj.access == MediaItem.Access.MEMBERS:
             # Never hand out the permanent storage URL for members-only files;
-            # stream through the authenticated endpoint instead.
-            return f"/api/media/items/{obj.slug}/file/"
+            # use an expiring signed URL the player endpoint also accepts.
+            return signed_file_url(obj)
         return obj.file.url

@@ -67,10 +67,16 @@ class MembersOnlyFileTests(TestCase):
         c.force_authenticate(user=self.user)
         r = c.get("/api/media/items/")
         row = [x for x in r.json()["results"] if x["slug"] == "members-doc"][0]
-        self.assertEqual(row["file_url"], "/api/media/items/members-doc/file/")
-        self.assertEqual(row["file"], "/api/media/items/members-doc/file/")
+        self.assertTrue(row["file_url"].startswith("/api/media/items/members-doc/file/?sig="), row["file_url"])
+        self.assertEqual(row["file"], row["file_url"])
         f = c.get("/api/media/items/members-doc/file/")
         self.assertEqual(f.status_code, 200, b"".join(f.streaming_content)[:200])
         self.assertIn("pdf", f.get("Content-Type", ""))
         anon = APIClient().get("/api/media/items/members-doc/file/")
         self.assertIn(anon.status_code, (401, 403))
+        # The signed URL makes members-only files playable in <audio>/<video>,
+        # which cannot send auth headers, while expiring after an hour.
+        signed = APIClient().get(row["file_url"])
+        self.assertEqual(signed.status_code, 200)
+        tampered = APIClient().get("/api/media/items/members-doc/file/?sig=forged")
+        self.assertEqual(tampered.status_code, 403)

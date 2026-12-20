@@ -116,7 +116,7 @@ export default function Donate() {
           <div>
           <div className="card-grid">
             {funds.map((f) => (
-              <article key={f.slug} style={f.slug === fundSlug ? { outline: "3px solid var(--brand-orange)" } : undefined}>
+              <article key={f.slug} className={f.slug === fundSlug ? "fund-card selected" : "fund-card"}>
                 <h2>{f.title}</h2>
                 <p>{f.description}</p>
                 <p>
@@ -129,7 +129,20 @@ export default function Donate() {
                     <div style={{ width: `${Math.min(100, f.progress_pct ?? 0)}%` }} />
                   </div>
                 )}
-                <button className="btn" onClick={() => { setFundSlug(f.slug); setCaseId(null); }}>
+                <p className="muted fund-ledger">
+                  Put to work: KES {(f.spent_ksh ?? 0).toLocaleString()}
+                  {f.remaining_ksh !== undefined && f.goal_ksh ? ` · KES ${Number(f.remaining_ksh).toLocaleString()} to goal` : ""}
+                </p>
+                <button
+                  type="button"
+                  className={f.slug === fundSlug ? "btn primary" : "btn"}
+                  aria-pressed={f.slug === fundSlug}
+                  onClick={() => {
+                    setFundSlug(f.slug);
+                    setCaseId(null);
+                    document.getElementById("donate-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                >
                   {f.slug === fundSlug ? "Selected ✓" : "Give to this fund"}
                 </button>
               </article>
@@ -137,7 +150,7 @@ export default function Donate() {
           </div>
           </div>
           <div>
-          <form onSubmit={submitDonation} className="form-card">
+          <form onSubmit={submitDonation} className="form-card" id="donate-form">
             <h2>{fund ? `Donate to: ${fund.title}` : "Donate"}</h2>
             {cases.length > 0 && (
               <label>

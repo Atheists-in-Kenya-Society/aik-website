@@ -33,7 +33,7 @@ class MediaItemViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action == "file":
-            return [permissions.IsAuthenticated()]
+            return [permissions.AllowAny()]  # authenticated users or a valid signed URL
         if self.action == "play":
             return [permissions.AllowAny()]
         if self.action in ("list", "retrieve"):
@@ -61,20 +61,29 @@ class MediaItemViewSet(viewsets.ModelViewSet):
             "success": True,
             "embed_url": _normalise_embed(item) or None,
             "external_url": item.external_url or None,
-            "file_url": (f"/api/media/items/{item.slug}/file/"
+            "file_url": (signed_file_url(item)
                          if item.access == MediaItem.Access.MEMBERS and item.file
                          else (item.file.url if item.file else None)),
         })
 
     @action(detail=True, methods=["get"], url_path="file")
     def file(self, request, slug=None):
-        """Stream a media file (members-only items require sign-in)."""
+        """Stream a media file; members-only items need sign-in or a valid signed URL."""
         import mimetypes
+        from django.core import signing
         from django.http import FileResponse
         from django.shortcuts import get_object_or_404
         item = get_object_or_404(MediaItem, slug=slug, is_published=True)
         if item.access == MediaItem.Access.MEMBERS and not request.user.is_authenticated:
-            return Response({"success": False, "message": "Members only."}, status=403)
+            sig = request.query_params.get("sig", "")
+            valid = False
+            if sig:
+                try:
+                    valid = signing.loads(sig, salt="media-file", max_age=3600).get("slug") == item.slug
+                except signing.BadSignature:
+                    valid = False
+            if not valid:
+                return Response({"success": False, "message": "Members only."}, status=403)
         if not item.file:
             return Response({"success": False, "message": "No file for this item."}, status=404)
         content_type = mimetypes.guess_type(item.file.name)[0] or "application/octet-stream"
