@@ -99,7 +99,7 @@ export default function News() {
           return (
             <article key={a.id} className="article-card">
               <a className="article-card-link" href={`/news/${a.slug}`} aria-label={`Read: ${a.title}`}>
-                {cover && <img src={cover} alt="" className="article-card-img" />}
+                {cover && <img src={cover} alt="" className="article-card-img" loading="lazy" decoding="async" />}
                 <p className="article-card-kicker muted">
                   {a.category}
                   {a.published_at ? ` · ${new Date(a.published_at).toLocaleDateString()}` : ""}

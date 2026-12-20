@@ -1,29 +1,32 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { api } from "./api/client";
 
-import About from "./pages/About";
-import Admin from "./pages/Admin";
-import EventDetail from "./pages/EventDetail";
-import ArticleDetail from "./pages/ArticleDetail";
-import CartPage from "./pages/CartPage";
-import Contact from "./pages/Contact";
-import Discourse from "./pages/Discourse";
-import Donate from "./pages/Donate";
-import Events from "./pages/Events";
 import Home from "./pages/Home";
-import Join from "./pages/Join";
-import Media from "./pages/Media";
-import MediaDetail from "./pages/MediaDetail";
-import News from "./pages/News";
-import Petitions from "./pages/Petitions";
-import PetitionDetailPage from "./pages/PetitionDetailPage";
-import Portal from "./pages/Portal";
-import ProductDetail from "./pages/ProductDetail";
-import Resources from "./pages/Resources";
-import Shop from "./pages/Shop";
-import Team from "./pages/Team";
-import WhyAik from "./pages/WhyAik";
+
+// Route-level code splitting: visitors download the staff portal (the largest
+// module), member portal and detail pages only when they navigate there.
+const About = lazy(() => import("./pages/About"));
+const Admin = lazy(() => import("./pages/Admin"));
+const EventDetail = lazy(() => import("./pages/EventDetail"));
+const ArticleDetail = lazy(() => import("./pages/ArticleDetail"));
+const CartPage = lazy(() => import("./pages/CartPage"));
+const Contact = lazy(() => import("./pages/Contact"));
+const Discourse = lazy(() => import("./pages/Discourse"));
+const Donate = lazy(() => import("./pages/Donate"));
+const Events = lazy(() => import("./pages/Events"));
+const Join = lazy(() => import("./pages/Join"));
+const Media = lazy(() => import("./pages/Media"));
+const MediaDetail = lazy(() => import("./pages/MediaDetail"));
+const News = lazy(() => import("./pages/News"));
+const Petitions = lazy(() => import("./pages/Petitions"));
+const PetitionDetailPage = lazy(() => import("./pages/PetitionDetailPage"));
+const Portal = lazy(() => import("./pages/Portal"));
+const ProductDetail = lazy(() => import("./pages/ProductDetail"));
+const Resources = lazy(() => import("./pages/Resources"));
+const Shop = lazy(() => import("./pages/Shop"));
+const Team = lazy(() => import("./pages/Team"));
+const WhyAik = lazy(() => import("./pages/WhyAik"));
 import { getConsent, setConsent, trackPageView } from "./tracking/tracker";
 
 export type Page =
@@ -138,28 +141,30 @@ export default function App() {
         </nav>
       </header>}
 
-      {page === "home" && <Home go={go} />}
-      {page === "join" && <Join />}
-      {page === "donate" && <Donate />}
-      {page === "events" && <Events />}
-      {page === "petitions" && <Petitions />}
-      {page === "media" && <Media />}
-      {page === "resources" && <Resources />}
-      {page === "team" && <Team />}
-      {page === "about" && <About />}
-      {page === "why" && <WhyAik />}
-      {page === "discourse" && <Discourse />}
-      {page === "news" && <News />}
-      {page === "article" && <ArticleDetail />}
-      {page === "eventDetail" && <EventDetail />}
-      {page === "productDetail" && <ProductDetail />}
-      {page === "mediaDetail" && <MediaDetail />}
-      {page === "petitionDetail" && <PetitionDetailPage />}
-      {page === "shop" && <Shop />}
-      {page === "cart" && <CartPage />}
-      {page === "contact" && <Contact />}
-      {page === "portal" && <Portal />}
-      {page === "admin" && <Admin onPreview={() => go("home")} />}
+      <Suspense fallback={<main className="narrow"><p className="muted" role="status">Loading…</p></main>}>
+        {page === "home" && <Home go={go} />}
+        {page === "join" && <Join />}
+        {page === "donate" && <Donate />}
+        {page === "events" && <Events />}
+        {page === "petitions" && <Petitions />}
+        {page === "media" && <Media />}
+        {page === "resources" && <Resources />}
+        {page === "team" && <Team />}
+        {page === "about" && <About />}
+        {page === "why" && <WhyAik />}
+        {page === "discourse" && <Discourse />}
+        {page === "news" && <News />}
+        {page === "article" && <ArticleDetail />}
+        {page === "eventDetail" && <EventDetail />}
+        {page === "productDetail" && <ProductDetail />}
+        {page === "mediaDetail" && <MediaDetail />}
+        {page === "petitionDetail" && <PetitionDetailPage />}
+        {page === "shop" && <Shop />}
+        {page === "cart" && <CartPage />}
+        {page === "contact" && <Contact />}
+        {page === "portal" && <Portal />}
+        {page === "admin" && <Admin onPreview={() => go("home")} />}
+      </Suspense>
 
       {page !== "admin" && <ConsentBanner />}
       {page !== "admin" && <footer className="site-footer">

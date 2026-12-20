@@ -4,9 +4,7 @@ import CmsSections from "../components/CmsSections";
 
 import { api } from "../api/client";
 import type { ShopProduct } from "../api/types";
-import { pollMessage, usePaymentPoll } from "../hooks/usePaymentPoll";
-import { track, useFormAbandon } from "../tracking/tracker";
-import { addToCart, loadCart, onCartChange, saveCart, type CartItem } from "../shop/cart";
+import { addToCart, loadCart, onCartChange, type CartItem } from "../shop/cart";
 
 function cell(v: unknown): string {
   if (v === null || v === undefined) return "—";
@@ -15,12 +13,7 @@ function cell(v: unknown): string {
 
 export default function Shop() {
   const [products, setProducts] = useState<ShopProduct[]>([]);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [quantity, setQuantity] = useState(1);
   const [bundles, setBundles] = useState<Record<string, unknown>[]>([]);
-  const [selectedBundle, setSelectedBundle] = useState<number | null>(null);
-  const [discountCode, setDiscountCode] = useState("");
-  const [discountSaved, setDiscountSaved] = useState(0);
   const [shopQuery, setShopQuery] = useState("");
   const [shopCategory, setShopCategory] = useState("All");
   const [shopSort, setShopSort] = useState("featured");
@@ -39,31 +32,14 @@ export default function Shop() {
     if (shopSort === "name") list = [...list].sort((a, b) => a.name.localeCompare(b.name));
     return list;
   }, [products, shopQuery, shopCategory, shopSort]);
-  const [reviews, setReviews] = useState<Record<string, unknown>[]>([]);
-  const [reviewName, setReviewName] = useState("");
-  const [reviewRating, setReviewRating] = useState(5);
-  const [reviewText, setReviewText] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const poll = usePaymentPoll();
-  useFormAbandon("shop_checkout", "checkout");
   const [cart, setCart] = useState<CartItem[]>(() => loadCart());
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [histEmail, setHistEmail] = useState("");
   const [histPhone, setHistPhone] = useState("");
   const [histResults, setHistResults] = useState<Record<string, unknown>[]>([]);
   const [histError, setHistError] = useState("");
-  const [pendingCartClear, setPendingCartClear] = useState(false);
   useEffect(() => onCartChange(() => setCart(loadCart())), []);
-  useEffect(() => {
-    if (poll.state.phase === "paid" && pendingCartClear) {
-      saveCart([]);
-      setCart([]);
-      setPendingCartClear(false);
-    }
-  }, [poll.state.phase, pendingCartClear]);
 
   const [shopOpen, setShopOpen] = useState(true);
   useEffect(() => {
@@ -74,46 +50,9 @@ export default function Shop() {
     api.listBundles().then((r) => setBundles(r.results)).catch(() => setBundles([]));
     api
       .listProducts()
-      .then((r) => {
-        setProducts(r.results);
-        if (r.results[0]) setSelected(r.results[0].id);
-      })
+      .then((r) => setProducts(r.results))
       .catch(() => setError("Shop is loading — please try again shortly."));
   }, []);
-
-  useEffect(() => {
-    if (!selected) { setReviews([]); return; }
-    api.listReviews(selected).then((r) => setReviews(r.results)).catch(() => setReviews([]));
-  }, [selected]);
-
-  async function submitReview(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selected) return;
-    try {
-      await api.createReview({ product: selected, author_name: reviewName, rating: Number(reviewRating), comment: reviewText });
-      setReviewText("");
-      const r = await api.listReviews(selected);
-      setReviews(r.results);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not submit review.");
-    }
-  }
-
-  async function checkout(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selected && !selectedBundle) return;
-    setError("");
-    track("shop_checkout");
-    try {
-      const res = await api.shopCheckout(selectedBundle
-        ? { bundle: selectedBundle, quantity, phone, email, name, discount_code: discountCode }
-        : { product: selected, quantity, phone, email, name, discount_code: discountCode });
-      if (res.discount_amount_ksh) setDiscountSaved(res.discount_amount_ksh);
-      poll.start(res.checkout_id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Checkout could not start.");
-    }
-  }
 
   return (
     <main className="list-page">
@@ -157,7 +96,7 @@ export default function Shop() {
           return (
           <article key={p.id} className="product-card">
             <a href={`/shop/${p.slug}`} className="product-card-imgwrap">
-              {img ? <img src={img} alt={p.name} /> : <span className="product-card-placeholder">AIK</span>}
+              {img ? <img src={img} alt={p.name} loading="lazy" decoding="async" /> : <span className="product-card-placeholder">AIK</span>}
               {discounted && <span className="product-discount-badge">-{p.active_discount_percent}%</span>}
             </a>
             <div className="product-card-body">
@@ -234,13 +173,15 @@ export default function Shop() {
         </section>
       )}
 
+      <ShopTrackOrder />
+
       {bundles.length > 0 && (
         <>
           <h2>Bundles &amp; packages</h2>
           <div className="shop-grid">
             {bundles.map((b) => (
               <article key={String(b.id)} className="product-card bundle-card">
-                {Boolean(b.image_url) && <img src={String(b.image_url)} alt="" style={{ maxWidth: "100%", borderRadius: 8 }} />}
+                {Boolean(b.image_url) && <img src={String(b.image_url)} alt="" loading="lazy" decoding="async" style={{ maxWidth: "100%", borderRadius: 8 }} />}
                 <h3>{cell(b.name)}</h3>
                 <p>{cell(b.description)}</p>
                 <p><strong>{b.price_ksh ? `KES ${Number(b.price_ksh).toLocaleString()}` : "Sum of items"}</strong></p>
@@ -249,8 +190,14 @@ export default function Shop() {
                     kind: "bundle", id: Number(b.id), name: String(b.name),
                     price_ksh: Number(b.price_ksh ?? 0), image: String(b.image_url ?? "") || undefined,
                   }))}>Add to cart</button>
-                  <button type="button" className="btn small primary" onClick={() => { setSelectedBundle(Number(b.id)); setSelected(null); }}>
-                    {selectedBundle === b.id ? "Selected ✓" : "Buy bundle"}
+                  <button type="button" className="btn small primary" onClick={() => {
+                    addToCart({
+                      kind: "bundle", id: Number(b.id), name: String(b.name),
+                      price_ksh: Number(b.price_ksh ?? 0), image: String(b.image_url ?? "") || undefined,
+                    });
+                    window.location.assign("/cart");
+                  }}>
+                    Buy bundle →
                   </button>
                 </div>
               </article>
@@ -259,7 +206,6 @@ export default function Shop() {
         </>
       )}
 
-      <ShopTrackOrder />
     </main>
   );
 }

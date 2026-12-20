@@ -604,7 +604,11 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
             ))}
           </nav>
           <div className="staff-user-chip">
-            <span className="staff-avatar">{String(securityState?.username ?? "S").slice(0, 1).toUpperCase()}</span>
+            {String(securityState?.avatar_url ?? "") ? (
+              <img className="staff-avatar-img" src={String(securityState?.avatar_url)} alt="" />
+            ) : (
+              <span className="staff-avatar">{String(securityState?.username ?? "S").slice(0, 1).toUpperCase()}</span>
+            )}
             <span className="staff-user-meta">
               <strong>{String(securityState?.username ?? "Staff")}</strong>
               <small>{Array.isArray(securityState?.groups) ? (securityState.groups as string[]).join(", ") : "Staff"}</small>

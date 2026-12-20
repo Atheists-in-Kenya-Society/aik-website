@@ -57,12 +57,21 @@ export default function Join() {
     if (step === 1 && form.full_name.trim().length < 2) return setError("Please enter your full name.");
     if (step === 1 && !form.date_of_birth) return setError("Please enter your date of birth — membership is 18+.");
     if (step === 1 && form.date_of_birth) {
+      // Exact calendar age (the old 365.25-day approximation misjudged
+      // birthdays near leap years).
       const dob = new Date(form.date_of_birth);
-      const age = Date.now() - dob.getTime();
-      if (age < 18 * 365.25 * 24 * 60 * 60 * 1000) return setError("Membership is open to applicants aged 18 or older.");
+      if (Number.isNaN(dob.getTime())) return setError("Please enter a valid date of birth.");
+      const today = new Date();
+      const age = today.getFullYear() - dob.getFullYear() -
+        (today.getMonth() < dob.getMonth() ||
+         (today.getMonth() === dob.getMonth() && today.getDate() < dob.getDate()) ? 1 : 0);
+      if (age < 18) return setError("Membership is open to applicants aged 18 or older.");
+      if (age > 120) return setError("Please check your date of birth.");
     }
-    if (step === 2 && (!form.email.includes("@") || !form.phone.trim()))
-      return setError("Email and phone are required.");
+    if (step === 2 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))
+      return setError("Enter a valid email address.");
+    if (step === 2 && !form.phone.trim())
+      return setError("Enter your phone number (M-Pesa payments use it).");
     setBusy(true);
     try {
       track("form_step", { form: "join", step: String(step + 1) });

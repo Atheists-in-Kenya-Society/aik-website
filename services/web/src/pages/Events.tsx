@@ -33,6 +33,24 @@ export function RsvpModal({ event, onClose, onConfirmed }: { event: ApiEvent; on
   const [phase, setPhase] = useState<"form" | "paying" | "done">("form");
   const [result, setResult] = useState<RsvpResult | null>(null);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    // Accessibility basics for the dialog: Escape closes, background cannot
+    // scroll, and keyboard focus starts inside (and returns on close).
+    const previous = document.activeElement as HTMLElement | null;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const first = document.querySelector<HTMLElement>(".modal-panel input, .modal-panel button");
+    first?.focus();
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      previous?.focus?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const poll = usePaymentPoll();
   const paid = Boolean(event.price_ksh);
   const guestsNum = Math.max(0, Number(form.guests) || 0);

@@ -2,14 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 
 import { api } from "../api/client";
 import type { ShopProduct } from "../api/types";
-import { pollMessage, usePaymentPoll } from "../hooks/usePaymentPoll";
-import { addToCart, loadCart, onCartChange, saveCart, type CartItem } from "../shop/cart";
+import { addToCart, loadCart, onCartChange, type CartItem } from "../shop/cart";
 
 function Stars({ value }: { value: number }) {
   return <span className="stars" aria-label={`${value} stars`}>{"★".repeat(Math.max(0, Math.min(5, Math.round(value))))}{"☆".repeat(Math.max(0, 5 - Math.round(value)))}</span>;
 }
 
-type Tab = "reviews" | "cart" | "checkout";
+type Tab = "reviews";
 
 export default function ProductDetail() {
   const slug = window.location.pathname.replace(/^\/shop\//, "").replace(/\/$/, "");
@@ -21,14 +20,7 @@ export default function ProductDetail() {
   const [added, setAdded] = useState(false);
   const [tab, setTab] = useState<Tab>("reviews");
 
-  const [coStep, setCoStep] = useState<1 | 2 | 3>(1);
-  const [coName, setCoName] = useState("");
-  const [coPhone, setCoPhone] = useState("");
-  const [coEmail, setCoEmail] = useState("");
-  const [coDiscount, setCoDiscount] = useState("");
-  const [coRefs, setCoRefs] = useState<string[]>([]);
-  const [coBusy, setCoBusy] = useState(false);
-  const poll = usePaymentPoll();
+  const [zoom, setZoom] = useState(false);
 
   const [reviews, setReviews] = useState<Record<string, unknown>[]>([]);
   const [reviewName, setReviewName] = useState("");
@@ -38,15 +30,6 @@ export default function ProductDetail() {
   const [related, setRelated] = useState<ShopProduct[]>([]);
 
   useEffect(() => onCartChange(() => setCart(loadCart())), []);
-
-  useEffect(() => {
-    if (poll.state.phase === "paid" && coStep === 2) {
-      setCoStep(3);
-      saveCart([]);
-      setCart([]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [poll.state.phase]);
 
   useEffect(() => {
     api.getProduct(slug)
@@ -79,7 +62,7 @@ export default function ProductDetail() {
     count: reviews.filter((r) => Number(r.rating) === s).length,
   }));
 
-  function addThisToCart(goTab?: Tab) {
+  function addThisToCart(goCart?: boolean) {
     const next = addToCart(
       { kind: "product", id: product!.id, name: product!.name, price_ksh: unitPrice, image: images[0] },
       buyQty,
@@ -87,27 +70,7 @@ export default function ProductDetail() {
     setCart(next);
     setAdded(true);
     window.setTimeout(() => setAdded(false), 2500);
-    if (goTab) {
-      setTab(goTab);
-      document.getElementById("product-panels")?.scrollIntoView({ behavior: "smooth" });
-    }
-  }
-
-  async function pay() {
-    setCoBusy(true);
-    setError("");
-    try {
-      const res = await api.checkoutCart({
-        items: cart.map((i) => (i.kind === "bundle" ? { bundle: i.id, quantity: i.qty } : { product: i.id, quantity: i.qty })),
-        discount_code: coDiscount, phone: coPhone, email: coEmail, name: coName,
-      });
-      setCoRefs(res.references);
-      poll.start(res.checkout_id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Checkout could not start.");
-    } finally {
-      setCoBusy(false);
-    }
+    if (goCart) window.location.assign("/cart");
   }
 
   async function submitReview(e: React.FormEvent) {
@@ -125,12 +88,24 @@ export default function ProductDetail() {
 
   return (
     <main>
+      {zoom && cur && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="Product image" onClick={() => setZoom(false)}>
+          <div className="modal-panel zoom-panel" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="modal-close" onClick={() => setZoom(false)} aria-label="Close image">×</button>
+            <img src={cur} alt={product.name} className="zoom-img" />
+          </div>
+        </div>
+      )}
       <p><a href="/shop">← Back to shop</a></p>
 
       {/* ── Product hero ─────────────────────────────────────────── */}
       <div className="product-detail-grid">
         <div>
-          {cur && <img src={cur} alt={product.name} className="product-detail-img" />}
+          {cur && (
+            <button type="button" className="product-detail-zoom" onClick={() => setZoom(true)} aria-label="Enlarge product image">
+              <img src={cur} alt={product.name} className="product-detail-img" fetchPriority="high" />
+            </button>
+          )}
           {images.length > 1 && (
             <div className="cta-row" style={{ justifyContent: "center" }}>
               <button type="button" className="btn small" onClick={() => setIdx((idx - 1 + images.length) % images.length)}>←</button>
@@ -141,7 +116,7 @@ export default function ProductDetail() {
           <div className="product-thumbs">
             {images.map((src, i) => (
               <button key={i} type="button" onClick={() => setIdx(i)} className={i === idx ? "active" : ""}>
-                <img src={src} alt="" />
+                <img src={src} alt="" loading="lazy" decoding="async" />
               </button>
             ))}
           </div>
@@ -171,11 +146,11 @@ export default function ProductDetail() {
             </span>
           </label>
           <div className="cta-row">
-            <button type="button" className="btn" disabled={product.stock === 0} onClick={() => addThisToCart("cart")}>
+            <button type="button" className="btn" disabled={product.stock === 0} onClick={() => addThisToCart()}>
               {added ? "Added ✓" : "Add to cart"}
             </button>
-            <button type="button" className="btn primary" disabled={product.stock === 0} onClick={() => addThisToCart("checkout")}>
-              Buy now — checkout
+            <button type="button" className="btn primary" disabled={product.stock === 0} onClick={() => addThisToCart(true)}>
+              Buy now →
             </button>
           </div>
           <ul className="buy-trust">
@@ -186,17 +161,14 @@ export default function ProductDetail() {
         </div>
       </div>
 
-      {/* ── Reviews / Cart / Checkout — one zone at a time ───────── */}
+      {/* ── Reviews + a single link to the cart page (one checkout path) ── */}
       <div id="product-panels" className="product-tabs-bar" role="tablist" aria-label="Product sections">
         <button type="button" role="tab" aria-selected={tab === "reviews"} className={tab === "reviews" ? "product-tab active" : "product-tab"} onClick={() => setTab("reviews")}>
           Reviews ({reviews.length})
         </button>
-        <button type="button" role="tab" aria-selected={tab === "cart"} className={tab === "cart" ? "product-tab active" : "product-tab"} onClick={() => setTab("cart")}>
-          Cart{cartCount ? ` (${cartCount})` : ""}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "checkout"} className={tab === "checkout" ? "product-tab active" : "product-tab"} onClick={() => setTab("checkout")}>
-          Checkout
-        </button>
+        <a className="product-tab" href="/cart">
+          Cart{cartCount ? ` (${cartCount})` : ""} → checkout
+        </a>
       </div>
 
       {tab === "reviews" && (
@@ -246,113 +218,6 @@ export default function ProductDetail() {
             <label>Review<textarea rows={3} value={reviewText} onChange={(e) => setReviewText(e.target.value)} placeholder="What did you think of the quality, fit, delivery?" /></label>
             <button type="submit" className="btn small">Submit review</button>
           </form>
-        </section>
-      )}
-
-      {tab === "cart" && (
-        <section className="tab-panel" aria-label="Your cart">
-          {cart.length === 0 ? (
-            <div className="form-card empty-state">
-              <h3>Your cart is empty</h3>
-              <p className="muted">Add this product (or anything from the shop) and it will appear here.</p>
-              <a className="btn primary" href="/shop">Browse the shop</a>
-            </div>
-          ) : (
-            <div className="form-card">
-              <h3>Your cart ({cartCount})</h3>
-              {cart.map((item) => (
-                <div key={`${item.kind}-${item.id}`} className="cart-row">
-                  {item.image && <img src={item.image} alt="" className="cart-thumb" />}
-                  <div className="cart-row-main">
-                    <strong>{item.name}</strong>
-                    <small className="muted">KES {item.price_ksh.toLocaleString()} · {item.kind}</small>
-                  </div>
-                  <span className="cart-qty">
-                    <button type="button" className="btn small" onClick={() => saveCart(cart.map((c) => (c === item ? { ...c, qty: Math.max(1, c.qty - 1) } : c)))}>−</button>
-                    {item.qty}
-                    <button type="button" className="btn small" onClick={() => saveCart(cart.map((c) => (c === item ? { ...c, qty: Math.min(20, c.qty + 1) } : c)))}>+</button>
-                  </span>
-                  <strong>KES {(item.price_ksh * item.qty).toLocaleString()}</strong>
-                  <button type="button" className="linklike" onClick={() => saveCart(cart.filter((c) => c !== item))}>Remove</button>
-                </div>
-              ))}
-              <p><strong>Subtotal: KES {subtotal.toLocaleString()}</strong></p>
-              <div className="cta-row">
-                <a className="btn" href="/shop">Continue shopping</a>
-                <button type="button" className="btn primary" onClick={() => setTab("checkout")}>Proceed to checkout →</button>
-              </div>
-            </div>
-          )}
-        </section>
-      )}
-
-      {tab === "checkout" && (
-        <section className="tab-panel" aria-label="Checkout process">
-          <div className="form-card checkout-process">
-            <h2>Checkout</h2>
-            <ol className="steps checkout-steps">
-              <li className={coStep === 1 ? "active" : coStep > 1 ? "done" : ""}>1. Your details</li>
-              <li className={coStep === 2 ? "active" : coStep > 2 ? "done" : ""}>2. Payment</li>
-              <li className={coStep === 3 ? "active" : ""}>3. Confirmation</li>
-            </ol>
-
-            {cart.length === 0 && coStep === 1 ? (
-              <div className="empty-state">
-                <p className="muted">Your cart is empty — add something first, then checkout unfolds here step by step.</p>
-                <button type="button" className="btn primary" onClick={() => setTab("cart")}>Go to my cart</button>
-              </div>
-            ) : coStep === 1 ? (
-              <>
-                <label>Full name<input value={coName} onChange={(e) => setCoName(e.target.value)} placeholder="Name for the order" /></label>
-                <label>Phone (M-Pesa) *<input inputMode="tel" value={coPhone} onChange={(e) => setCoPhone(e.target.value)} placeholder="07…" /></label>
-                <label>Email (for order updates)<input type="email" value={coEmail} onChange={(e) => setCoEmail(e.target.value)} /></label>
-                <label>Discount / offer code<input value={coDiscount} onChange={(e) => setCoDiscount(e.target.value.toUpperCase())} placeholder="WELCOME10" /></label>
-                {error && <p className="error">{error}</p>}
-                <button
-                  type="button" className="btn primary" disabled={!cart.length}
-                  onClick={() => {
-                    if (!coPhone.trim()) { setError("Enter your M-Pesa phone number to continue."); return; }
-                    setError(""); setCoStep(2);
-                  }}
-                >
-                  Review &amp; pay — KES {subtotal.toLocaleString()}
-                </button>
-              </>
-            ) : coStep === 2 ? (
-              <>
-                <div className="order-summary">
-                  {cart.map((i) => (
-                    <p key={`${i.kind}-${i.id}`}>{i.name} × {i.qty} <strong>KES {(i.price_ksh * i.qty).toLocaleString()}</strong></p>
-                  ))}
-                  {coDiscount && <p className="muted">Discount code: {coDiscount} (applied by the server at payment)</p>}
-                  <p><strong>Total: KES {subtotal.toLocaleString()}</strong></p>
-                </div>
-                <p className="muted">We&apos;ll send an M-Pesa STK Push to {coPhone} — enter your PIN to complete the order in one payment.</p>
-                {poll.state.phase !== "idle" && (
-                  <p className="status" role="status">{pollMessage(poll.state, "Payment confirmed — thank you!")}</p>
-                )}
-                {error && <p className="error">{error}</p>}
-                <div className="cta-row">
-                  <button type="button" className="btn" onClick={() => setCoStep(1)}>Back</button>
-                  <button type="button" className="btn primary" disabled={coBusy || poll.state.phase === "waiting"} onClick={() => void pay()}>
-                    {poll.state.phase === "waiting" ? "Waiting for M-Pesa…" : "Pay with M-Pesa"}
-                  </button>
-                  {poll.state.phase === "failed" && (
-                    <button type="button" className="btn" onClick={() => void pay()}>Resend STK Push</button>
-                  )}
-                </div>
-              </>
-            ) : (
-              <div className="checkout-done">
-                <h3>Asante sana! 🎉</h3>
-                <p>Your order{coRefs.length > 1 ? "s" : ""} {coRefs.join(", ")} {coRefs.length > 1 ? "are" : "is"} confirmed — a receipt is on its way by SMS/email.</p>
-                <div className="cta-row">
-                  <a className="btn primary" href="/shop?orders=1">Track my orders &amp; shipment</a>
-                  <a className="btn" href="/shop">Continue shopping</a>
-                </div>
-              </div>
-            )}
-          </div>
         </section>
       )}
 

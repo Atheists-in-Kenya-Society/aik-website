@@ -103,7 +103,7 @@ export default function Media() {
           <article key={i.slug} className="media-card">
             <span className="media-thumb">
               {i.image_url ? (
-                <img src={i.image_url} alt="" className="media-card-img" />
+                <img src={i.image_url} alt="" className="media-card-img" loading="lazy" decoding="async" />
               ) : (
                 <span className="media-thumb-placeholder" aria-hidden="true">{i.kind.replace(/_/g, " ").slice(0, 1).toUpperCase()}</span>
               )}

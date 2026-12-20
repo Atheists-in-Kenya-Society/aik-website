@@ -278,6 +278,13 @@ export default function Portal() {
             <button type="submit" className="btn primary">
               {mode === "login" ? "Sign in" : "Create account"}
             </button>
+            <div className="auth-divider"><span>or</span></div>
+            <div id="google-member-signin" />
+            {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
+              <p className="muted">Google sign-in creates your member account on first use and links it to any membership under the same email.</p>
+            ) : (
+              <p className="muted">Google sign-in is not configured in this build yet — use your email and password, or “Forgot your password?” for an email-code reset.</p>
+            )}
             {mode === "login" && (
               <p>
                 <button type="button" className="linklike" onClick={() => { setMode("reset"); setError(""); }}>
@@ -310,13 +317,30 @@ export default function Portal() {
       </div>
       {error && <p className="error">{error}</p>}
 
-      <div className="filter-tabs portal-tabs" role="tablist" aria-label="Portal sections">
+      <div
+        className="filter-tabs portal-tabs"
+        role="tablist"
+        aria-label="Portal sections"
+        onKeyDown={(e) => {
+          const idx = TABS.findIndex((t) => t.id === tab);
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            const delta = e.key === "ArrowRight" ? 1 : -1;
+            const next = TABS[(idx + delta + TABS.length) % TABS.length];
+            setTab(next.id);
+            document.getElementById(`portal-tab-${next.id}`)?.focus();
+          }
+        }}
+      >
         {TABS.map((t) => (
           <button
             key={t.id}
+            id={`portal-tab-${t.id}`}
             type="button"
             role="tab"
             aria-selected={tab === t.id}
+            aria-controls="portal-panel"
+            tabIndex={tab === t.id ? 0 : -1}
             className={tab === t.id ? "filter-tab active" : "filter-tab"}
             onClick={() => setTab(t.id)}
           >
@@ -327,6 +351,7 @@ export default function Portal() {
         ))}
       </div>
 
+      <div id="portal-panel" role="tabpanel" aria-labelledby={`portal-tab-${tab}`}>
       {tab === "overview" && (
         <>
           <section className="form-card">
@@ -586,6 +611,7 @@ export default function Portal() {
           })}
         </section>
       )}
+      </div>
     </main>
   );
 }

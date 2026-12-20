@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
 import { pollMessage, usePaymentPoll } from "../hooks/usePaymentPoll";
 import { loadCart, onCartChange, saveCart, type CartItem } from "../shop/cart";
+import { useFormAbandon } from "../tracking/tracker";
 
 /** Dedicated cart page: items → details → one STK Push → confirmation. */
 export default function CartPage() {
@@ -17,6 +18,7 @@ export default function CartPage() {
   const [discountSaved, setDiscountSaved] = useState(0);
   const [busy, setBusy] = useState(false);
   const poll = usePaymentPoll();
+  useFormAbandon("shop_checkout", step === 2 ? "checkout-details" : "cart");
 
   useEffect(() => onCartChange(() => setCart(loadCart())), []);
   useEffect(() => {
