@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import QRCodeSVG from "react-qr-code";
 
 import ArticleEditor from "../components/ArticleEditor";
@@ -189,6 +189,12 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
   const [timeseries, setTimeseries] = useState<{ labels: string[]; series: Record<string, number[]> } | null>(null);
   const [eventsList, setEventsList] = useState<Row[]>([]);
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [pwOpen, setPwOpen] = useState(false);
+  const [pwMsg, setPwMsg] = useState("");
+  const [pwCode, setPwCode] = useState("");
+  const [pwNew, setPwNew] = useState("");
+  const [pwConfirm, setPwConfirm] = useState("");
+  const [pwErr, setPwErr] = useState("");
   const [memberType, setMemberType] = useState("individual");
   const [memberExpiry, setMemberExpiry] = useState("");
   const [shopTab, setShopTab] = useState<"products" | "orders" | "discounts" | "reviews">("products");
@@ -1739,34 +1745,147 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
 
           {section === "security" && (
             <>
-              <h1>Security &amp; sign-in</h1>
-              <div className="chart-grid">
-                <section className="chart-card"><h2>Recent security activity</h2>
-                  <GenericTable rows={auditRows} cols={["action", "detail", "username", "created_at"]} /></section>
+              <h1>Sign-in &amp; security</h1>
+              <p className="muted">How you prove it&apos;s you, what protects the account, and what has happened on it.</p>
+
+              <div className="security-status-strip" role="status">
+                <span className={securityState?.totp_enabled ? "sec-chip ok" : "sec-chip warn"}>
+                  Authenticator {securityState?.totp_enabled ? "on" : "off"}
+                </span>
+                <span className={securityState?.email_verified ? "sec-chip ok" : "sec-chip warn"}>
+                  Email code {securityState?.email_verified ? "ready" : "no email"}
+                </span>
+                <span className="sec-chip">Backup codes {cell(securityState?.backup_codes_remaining)}</span>
+                <span className={providers?.google_oauth_configured ? "sec-chip ok" : "sec-chip"}>
+                  Google {providers?.google_oauth_configured ? "available" : "not configured"}
+                </span>
+                <span className={securityState?.must_reset_password ? "sec-chip warn" : "sec-chip ok"}>
+                  Password {securityState?.must_reset_password ? "needs setting" : "set"}
+                </span>
               </div>
+
               {Boolean(securityState?.must_setup_2fa) && (
                 <p className="error" role="alert">
                   Mandatory setup: confirm your email (done at first sign-in) and enable the authenticator app below to unlock the portal.
                 </p>
               )}
+
+              <h2>Ways to sign in</h2>
               <div className="security-grid">
-                <article className="security-card"><span className="security-mark">✉</span><h2>Email one-time codes</h2><p>Every password and Google sign-in is verified with an emailed one-time code until an authenticator is enabled.</p><strong className="security-enabled">{securityState?.email_verified ? "Email available" : "Add an email address to your staff account"}</strong></article>
-                <article className="security-card"><span className="security-mark">◈</span><h2>Authenticator app</h2><p>Use a TOTP authenticator (such as Google Authenticator, 1Password or Microsoft Authenticator) as your second factor.</p>
-                  <strong className={securityState?.totp_enabled ? "security-enabled" : "security-disabled"}>{securityState?.totp_enabled ? "Two-step verification enabled" : "Not enabled"}</strong>
+                <article className="security-card">
+                  <span className="security-mark">G</span>
+                  <h3>Google</h3>
+                  <p>
+                    Use <strong>Continue with Google</strong> on the sign-in page with the Google
+                    account that matches your AIK staff email. Google proves who you are; an email
+                    code or authenticator still confirms it.
+                  </p>
+                  <strong className={providers?.google_oauth_configured ? "security-enabled" : "security-disabled"}>
+                    {providers?.google_oauth_configured
+                      ? "Available on the sign-in page"
+                      : "Unavailable until AIK IT configures Google OAuth"}
+                  </strong>
+                </article>
+                <article className="security-card">
+                  <span className="security-mark">✉</span>
+                  <h3>Email one-time code</h3>
+                  <p>
+                    After each password or Google sign-in we email a 6-digit code to{" "}
+                    <strong>{String(securityState?.email ?? "") || "your AIK email"}</strong> until an
+                    authenticator is enabled. Codes expire in 10 minutes and can&apos;t be reused.
+                  </p>
+                  <strong className="security-enabled">
+                    {securityState?.email_verified ? "Email on file" : "Add an email address to your account"}
+                  </strong>
+                </article>
+                <article className="security-card">
+                  <span className="security-mark">🔑</span>
+                  <h3>Password</h3>
+                  <p>Never shown to anyone, including admins. Change it here with a code sent to your email.</p>
+                  {!pwOpen ? (
+                    <button className="btn small" onClick={() => {
+                      setPwOpen(true); setPwMsg(""); setPwErr("");
+                      void api.requestPasswordReset(String(securityState?.email ?? ""))
+                        .then((r) => setPwMsg(r.message))
+                        .catch((err) => setPwMsg(err instanceof Error ? err.message : "Could not send the code."));
+                    }}>Change my password</button>
+                  ) : (
+                    <div className="pw-change">
+                      <p className="status" role="status">{pwMsg}</p>
+                      <label>Code from your email<input inputMode="numeric" maxLength={6} value={pwCode} onChange={(ev) => setPwCode(ev.target.value.replace(/\D/g, ""))} /></label>
+                      <PasswordField label="New password" value={pwNew} onChange={setPwNew} autoComplete="new-password" minLength={12} />
+                      <PasswordStrength password={pwNew} username={String(securityState?.username ?? "")} email={String(securityState?.email ?? "")} />
+                      <PasswordField label="Confirm new password" value={pwConfirm} onChange={setPwConfirm} autoComplete="new-password" minLength={12} />
+                      {pwConfirm && pwNew !== pwConfirm && <p className="error">Passwords do not match.</p>}
+                      {pwErr && <p className="error" role="alert">{pwErr}</p>}
+                      <div className="cta-row">
+                        <button className="btn small primary" onClick={async () => {
+                          setPwErr("");
+                          if (pwNew !== pwConfirm) { setPwErr("Passwords do not match."); return; }
+                          try {
+                            await api.confirmPasswordReset(String(securityState?.email ?? ""), pwCode, pwNew);
+                            setToken(null); setLoggedIn(false); setPwOpen(false);
+                          } catch (err) {
+                            setPwErr(err instanceof Error ? err.message : "Could not change the password.");
+                          }
+                        }}>Save password</button>
+                        <button className="btn small" onClick={() => setPwOpen(false)}>Cancel</button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              </div>
+
+              <h2>Two-step verification</h2>
+              <div className="security-grid">
+                <article className="security-card">
+                  <span className="security-mark">◈</span>
+                  <h3>Authenticator app</h3>
+                  <p>Use a TOTP authenticator (Google Authenticator, 1Password, Microsoft Authenticator…) as your second factor.</p>
+                  <strong className={securityState?.totp_enabled ? "security-enabled" : "security-disabled"}>
+                    {securityState?.totp_enabled ? "Two-step verification enabled" : "Not enabled"}
+                  </strong>
                   {!securityState?.totp_enabled ? <>
                     {!totpSecret ? <button className="btn primary" onClick={() => void api.staffSecurity({ action: "setup" }).then((res) => { setTotpSecret(String(res.secret)); setTotpUrl(String(res.otpauth_url ?? "")); }).catch((err) => setError(err.message))}>Set up authenticator</button> : <div className="totp-setup"><p>Scan this QR code with your authenticator app:</p>{totpUrl && <div className="totp-qr small"><QRCodeSVG value={totpUrl} size={180} /></div>}<p>Or enter this key manually:</p><code>{totpSecret}</code><label>6-digit code<input inputMode="numeric" maxLength={6} value={totpCode} onChange={(ev) => setTotpCode(ev.target.value.replace(/\D/g, ""))} /></label><button className="btn primary" onClick={() => void api.staffSecurity({ action: "confirm", code: totpCode }).then((res) => { setSecurityState(res); setBackupCodes(Array.isArray(res.backup_codes) ? (res.backup_codes as string[]) : []); setTotpSecret(""); setTotpCode(""); }).catch((err) => setError(err.message))}>Verify and enable</button></div>}
                   </> : <div className="totp-setup"><label>Current authenticator code<input inputMode="numeric" maxLength={6} value={totpCode} onChange={(ev) => setTotpCode(ev.target.value.replace(/\D/g, ""))} /></label><button className="btn" onClick={() => void api.staffSecurity({ action: "disable", code: totpCode }).then((res) => { setSecurityState(res); setTotpCode(""); }).catch((err) => setError(err.message))}>Turn off authenticator</button></div>}
                 </article>
-                {backupCodes.length > 0 && (
-                  <article className="security-card">
-                    <h2>Save your backup codes</h2>
-                    <p>Each code works once if you lose your authenticator. Store them somewhere safe — they won&apos;t be shown again.</p>
-                    <code className="backup-codes">{backupCodes.join("  ")}</code>
-                    <button className="btn small" onClick={() => setBackupCodes([])}>I&apos;ve saved them</button>
-                  </article>
-                )}
-                <article className="security-card"><span className="security-mark">G</span><h2>Google sign-in</h2><p>Google sign-in is restricted to verified Google accounts matching an existing AIK staff email. A second factor is still required.</p><strong className={providers?.google_oauth_configured ? "security-enabled" : "security-disabled"}>{providers?.google_oauth_configured ? "Google OAuth configured" : "Requires GOOGLE_OAUTH_CLIENT_ID on the API and VITE_GOOGLE_CLIENT_ID on the web app"}</strong></article>
+                <article className="security-card">
+                  <span className="security-mark">🛟</span>
+                  <h3>Backup codes</h3>
+                  <p>{cell(securityState?.backup_codes_remaining)} unused code(s). Each works once if you lose your authenticator.</p>
+                  {backupCodes.length > 0 && (
+                    <>
+                      <p className="muted">Save these now — they won&apos;t be shown again:</p>
+                      <code className="backup-codes">{backupCodes.join("  ")}</code>
+                      <button className="btn small" onClick={() => setBackupCodes([])}>I&apos;ve saved them</button>
+                    </>
+                  )}
+                </article>
               </div>
+
+              <h2>This session</h2>
+              <div className="security-grid">
+                <article className="security-card">
+                  <span className="security-mark">📱</span>
+                  <h3>Devices signed in</h3>
+                  <p>Rotating your token signs other devices out; signing out here ends this session.</p>
+                  <div className="cta-row">
+                    <button className="btn small" onClick={async () => {
+                      try {
+                        const res = await api.rotateToken();
+                        setToken(res.token);
+                        setNotice("Token rotated — other devices are signed out.");
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "Rotation failed.");
+                      }
+                    }}>Rotate token</button>
+                    <button className="btn small danger" onClick={() => { void api.logout().catch(() => undefined); setToken(null); setLoggedIn(false); }}>Sign out</button>
+                  </div>
+                </article>
+              </div>
+
+              <h2>Recent security activity</h2>
+              <GenericTable rows={auditRows} cols={["action", "detail", "username", "created_at"]} />
             </>
           )}
 
@@ -2154,11 +2273,13 @@ function ChatPanel() {
             const showDay = i === 0 || dayLabel(messages[i - 1]?.created_at) !== dayLabel(m.created_at);
             const replyData = (m.reply_to_data ?? null) as Row | null;
             const readBy = Array.isArray(m.read_by) ? (m.read_by as string[]) : [];
+            const prevSender = i > 0 ? Number((((messages[i - 1].sender ?? {}) as Row).id) ?? -1) : -1;
+            const sameSender = prevSender === Number(sender.id ?? -1);
             return (
-              <div key={String(m.id)}>
+              <Fragment key={String(m.id)}>
                 {showDay && <div className="chat-day">{dayLabel(m.created_at)}</div>}
                 <div className={mine ? "chat-msg mine" : "chat-msg theirs"}>
-                  {!mine && <strong className="chat-sender">{cell(sender.username)}</strong>}
+                  {!mine && !sameSender && <strong className="chat-sender">{cell(sender.username)}</strong>}
                   {Boolean(m.is_forwarded) && <div className="chat-forwarded">↪ Forwarded</div>}
                   {replyData && (
                     <div className="chat-quote">
@@ -2180,7 +2301,7 @@ function ChatPanel() {
                     })()}>Delete</button>}
                   </span>
                 </div>
-              </div>
+              </Fragment>
             );
           })}
           {messages.length === 0 && <p className="muted">No messages yet — start the conversation.</p>}
