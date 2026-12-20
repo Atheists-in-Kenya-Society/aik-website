@@ -511,6 +511,22 @@ adminArticles: () => request<Paginated<Article>>("/api/content/articles/"),
     if (!res.ok) throw new Error(String(body["detail"] ?? `Create failed (${res.status})`));
     return body as Record<string, unknown>;
   },
+  updateEvent: async (id: number, form: FormData) => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/api/events/events/${id}/`, {
+      method: "PATCH", headers: token ? { Authorization: `Token ${token}` } : {}, body: form,
+    });
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) {
+      const detail = Object.values(body).flat().join(" ") || `Update failed (${res.status})`;
+      throw new Error(String(body["detail"] ?? detail));
+    }
+    return body as Record<string, unknown>;
+  },
+  archiveEvent: (id: number) =>
+    request<Record<string, unknown>>(`/api/events/events/${id}/`, {
+      method: "PATCH", body: JSON.stringify({ is_archived: true }),
+    }),
   uploadEventMedia: async (eventId: number, form: FormData) => {
     const token = getToken();
     const res = await fetch(`${API_BASE}/api/events/events/${eventId}/media/`, {

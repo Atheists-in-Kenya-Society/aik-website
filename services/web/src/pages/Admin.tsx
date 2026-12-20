@@ -236,6 +236,29 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
   const [showProductWizard, setShowProductWizard] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [eventForm, setEventForm] = useState({ title: "", slug: "", format: "physical", venue: "", online_url: "", description: "", google_form_url: "", capacity: "", starts_at: "", recurrence: "none", price_ksh: "0" });
+  const [editingEventId, setEditingEventId] = useState<number | null>(null);
+  const emptyEventForm = { title: "", slug: "", format: "physical", venue: "", online_url: "", description: "", google_form_url: "", capacity: "", starts_at: "", recurrence: "none", price_ksh: "0" };
+  // <input type="datetime-local"> needs local wall-clock time, not ISO/UTC.
+  const toLocalInput = (iso: unknown) => {
+    const d = new Date(String(iso ?? ""));
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const startEventEdit = (e: Row) => {
+    setEditingEventId(Number(e.id));
+    setEventForm({
+      title: String(e.title ?? ""), slug: String(e.slug ?? ""),
+      format: String(e.format ?? "physical"), venue: String(e.venue ?? ""),
+      online_url: String(e.online_url ?? ""), description: String(e.description ?? ""),
+      google_form_url: String(e.google_form_url ?? ""), capacity: String(e.capacity ?? ""),
+      starts_at: toLocalInput(e.next_occurrence_at ?? e.starts_at),
+      recurrence: String(e.recurrence ?? "none"), price_ksh: String(e.price_ksh ?? 0),
+    });
+    setEventUploads([]);
+    setShowEventWizard(true);
+    window.scrollTo({ top: 0 });
+  };
   const [eventUploads, setEventUploads] = useState<{ file?: File; url?: string }[]>([]);
   const [pledgeForm, setPledgeForm] = useState({ donor_name: "", phone: "", email: "", kind: "books", description: "", quantity: "", estimated_value_ksh: "", fund: "" });
   const [petitionMode, setPetitionMode] = useState<"manual" | "import">("manual");
@@ -1291,26 +1314,35 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
           {section === "events" && (
             <>
               <h1>Events &amp; RSVPs</h1>
-              <button type="button" className="btn primary" onClick={() => setShowEventWizard(!showEventWizard)}>
+              <button type="button" className="btn primary" onClick={() => {
+                if (showEventWizard) { setShowEventWizard(false); setEditingEventId(null); return; }
+                setEditingEventId(null);
+                setEventForm(emptyEventForm);
+                setEventUploads([]);
+                setShowEventWizard(true);
+              }}>
                 {showEventWizard ? "Close event creator" : "+ Create event (guided)"}
               </button>
               {showEventWizard && (
                 <Wizard
-                  title="Create an event"
-                  confirmLabel="Create event"
-                  onCancel={() => setShowEventWizard(false)}
+                  title={editingEventId ? "Edit event" : "Create an event"}
+                  confirmLabel={editingEventId ? "Save changes" : "Create event"}
+                  onCancel={() => { setShowEventWizard(false); setEditingEventId(null); }}
                   onConfirm={async () => {
                     const fd = new FormData();
                     Object.entries(eventForm).forEach(([k, v]) => { if (k !== "starts_at") fd.append(k, v); });
                     fd.append("starts_at", new Date(eventForm.starts_at).toISOString());
-                    const created = (await api.createEvent(fd)) as unknown as Row;
+                    const target = editingEventId
+                      ? ((await api.updateEvent(editingEventId, fd)) as unknown as Row)
+                      : ((await api.createEvent(fd)) as unknown as Row);
                     for (const up of eventUploads) {
                       const mfd = new FormData();
                       if (up.file) { mfd.append("file", up.file); mfd.append("kind", "image"); }
                       else if (up.url) { mfd.append("external_url", up.url); mfd.append("kind", up.url.match(/\.(mp4|webm)(\?|$)/i) ? "video" : "image"); }
-                      await api.uploadEventMedia(Number(created.id), mfd);
+                      await api.uploadEventMedia(Number(target.id), mfd);
                     }
                     setShowEventWizard(false);
+                    setEditingEventId(null);
                     setEventUploads([]);
                     void load();
                   }}
@@ -1368,12 +1400,31 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
                   )}
                 />
               )}
+              <h2>All events</h2>
+              {eventsList.length === 0 && <p className="muted">No events yet — create one above or refresh recurring meetings below.</p>}
               <div className="card-grid">
-                {eventsList.filter((e) => e.is_template).map((e) => (
-                  <article key={String(e.slug)}>
-                    <h2>{cell(e.title)}</h2>
-                    <p className="muted">{e.recurrence === "weekly" ? "Weekly" : "Fortnightly"} · next {cell(e.next_occurrence_at)} · edition {cell(e.current_tracking_id)}</p>
-                    <p>{cell(e.confirmed_count)} confirmed · {cell(e.waitlisted_count)} waitlisted</p>
+                {eventsList.map((e) => (
+                  <article key={String(e.id)} className="event-admin-card">
+                    <p className="resource-chips">
+                      <span className={e.format === "online" ? "chip chip-kind" : "chip"}>{e.format === "online" ? "Online" : "In person"}</span>
+                      {Boolean(e.is_template) && <span className="chip">Standing meeting</span>}
+                      <span className="chip">{String(e.recurrence ?? "none") === "none" ? "One-off" : String(e.recurrence)}</span>
+                    </p>
+                    <h3>{cell(e.title)}</h3>
+                    <p className="muted">
+                      {new Date(String(e.next_occurrence_at ?? e.starts_at)).toLocaleString()} ·{" "}
+                      {e.format === "online" ? cell(e.online_url) : cell(e.venue)}
+                    </p>
+                    <p className="muted">{cell(e.confirmed_count)} confirmed · {cell(e.waitlisted_count)} waitlisted · KES {Number(e.price_ksh ?? 0).toLocaleString()}</p>
+                    <div className="cta-row">
+                      <button type="button" className="btn small" onClick={() => startEventEdit(e)}>Edit</button>
+                      <a className="btn small" href={`/events/${String(e.slug)}`} target="_blank" rel="noreferrer">View ↗</a>
+                      <button type="button" className="btn small danger" onClick={() => {
+                        if (window.confirm(`Archive "${String(e.title)}"? It disappears from the public site but RSVPs are kept.`)) {
+                          void act("Event archived", () => api.archiveEvent(Number(e.id)));
+                        }
+                      }}>Archive</button>
+                    </div>
                   </article>
                 ))}
               </div>
