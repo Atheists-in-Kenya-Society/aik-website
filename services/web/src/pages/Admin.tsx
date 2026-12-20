@@ -251,6 +251,9 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
   const [bundleItems, setBundleItems] = useState<number[]>([]);
   const [cannedForm, setCannedForm] = useState({ title: "", category: "", mailbox: "general", subject: "", body: "" });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [navFilter, setNavFilter] = useState("");
+  const [theme, setTheme] = useState<"light" | "dark">(
+    () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"));
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [heroSlides, setHeroSlides] = useState<Row[]>([]);
   const [pageSectionsList, setPageSectionsList] = useState<Row[]>([]);
@@ -264,6 +267,19 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
   const [auditRows, setAuditRows] = useState<Row[]>([]);
   const [statusMemberId, setStatusMemberId] = useState("");
   const [statusValue, setStatusValue] = useState("suspended");
+
+  useEffect(() => {
+    // Long portal pages: switching service starts at the top of its screen.
+    if (section !== "chat") window.scrollTo({ top: 0 });
+  }, [section]);
+
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("aik_theme", next);
+    window.dispatchEvent(new Event("aik-theme-change"));
+  }
 
   const load = useCallback(async () => {
     setRefreshTick((n) => n + 1);
@@ -578,6 +594,14 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
             <button type="button" className="staff-collapse-btn" title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}>{sidebarCollapsed ? "»" : "«"}</button>
           </div>
+          <input
+            className="staff-nav-filter"
+            type="search"
+            value={navFilter}
+            onChange={(e) => setNavFilter(e.target.value)}
+            placeholder="Filter sections…"
+            aria-label="Filter staff sections"
+          />
           <nav className="staff-nav">
             {SECTION_GROUPS.map((group) => (
               <div key={group.title} className="staff-nav-group">
@@ -585,6 +609,7 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
                 {group.ids.map((id) => {
                   const s = SECTIONS.find((x) => x.id === id);
                   if (!s) return null;
+                  if (navFilter.trim() && !s.label.toLowerCase().includes(navFilter.trim().toLowerCase())) return null;
                   const svc: Record<string, string> = {
                     overview: "dashboard", visitors: "visitors", payments: "payments", funds: "funds",
                     expenses: "expenses", pledges: "pledges", members: "members", events: "events",
@@ -625,6 +650,9 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
           <div className="staff-sidebar-foot">
             <button className="btn small preview-switch" onClick={onPreview}>↗ Preview website</button>
             <button className="btn small" onClick={() => void load()}>Refresh data</button>
+            <button className="btn small" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
+              {theme === "dark" ? "☀︎ Light" : "☾ Dark"}
+            </button>
             <button
               className="btn small"
               onClick={() => { void api.logout().catch(() => undefined); setToken(null); setLoggedIn(false); }}
@@ -635,7 +663,10 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
         </aside>
 
         <section className="staff-content">
-          <button type="button" className="btn small staff-menu-btn" onClick={() => setMobileNavOpen(true)}>☰ Sections</button>
+          <div className="staff-mobile-topbar">
+            <button type="button" className="btn small staff-menu-btn" onClick={() => setMobileNavOpen(true)}>☰ Sections</button>
+            <strong className="staff-mobile-section">{SECTIONS.find((s) => s.id === section)?.label}</strong>
+          </div>
           {forcedSetup && (
             <p className="error" role="alert">
               Finish setting up two-factor authentication in <strong>Security &amp; sign-in</strong> to unlock the rest of the portal.

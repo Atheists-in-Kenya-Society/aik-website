@@ -33,6 +33,7 @@ export default function DataTable<T>({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const timer = useRef<number | undefined>(undefined);
+  const firstRun = useRef(true);
 
   const load = useCallback(async (p: number, size: number, q: string) => {
     setLoading(true);
@@ -55,9 +56,12 @@ export default function DataTable<T>({
   }, [reloadKey]);
 
   useEffect(() => {
-    if (!search) return;
+    // Debounced search, including clearing back to the full list (the old
+    // guard skipped reloads when the box was emptied).
+    if (firstRun.current) { firstRun.current = false; return; }
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void load(1, pageSize, search), 350);
+    timer.current = window.setTimeout(() => void load(1, pageSize, search), search ? 350 : 0);
+    return () => window.clearTimeout(timer.current);
   }, [search, load, pageSize]);
 
   const pages = Math.max(1, Math.ceil(count / pageSize));

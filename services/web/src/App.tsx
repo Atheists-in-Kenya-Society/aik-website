@@ -108,6 +108,13 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    // The staff portal has its own toggle (the public header is hidden there).
+    const sync = () => setTheme(initialTheme());
+    window.addEventListener("aik-theme-change", sync);
+    return () => window.removeEventListener("aik-theme-change", sync);
+  }, []);
+
+  useEffect(() => {
     api.publicSettings()
       .then((s) => {
         setMaintenance(Boolean(s.maintenance_mode));
