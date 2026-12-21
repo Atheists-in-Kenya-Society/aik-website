@@ -1195,3 +1195,15 @@ main h1 { letter-spacing: -.02em; }
 }
 :root[data-theme="dark"] .staff-nav-filter { background: #191243; color: var(--ink); border-color: #3a3170; }
 :root[data-theme="dark"] .staff-nav button.active { color: #fff; }
+
+/* ==== DataTable bulk selection ==== */
+.select-col { width: 2.4rem; text-align: center; }
+.select-col input { accent-color: var(--brand-orange); width: 1.05rem; height: 1.05rem; cursor: pointer; }
+.data-table tbody tr.row-selected { background: rgba(247, 148, 30, .14); }
+.bulk-bar {
+  display: flex; gap: .5rem; align-items: center; flex-wrap: wrap;
+  background: #fff8ee; border: 1px solid #ead9b8; border-radius: 12px;
+  padding: .55rem .8rem; margin: .5rem 0 .8rem;
+  animation: aik-fade-up .2s ease both;
+}
+:root[data-theme="dark"] .bulk-bar { background: #1c1546; border-color: #3a3170; }

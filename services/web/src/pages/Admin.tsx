@@ -1714,6 +1714,10 @@ export default function Admin({ onPreview }: { onPreview: () => void }) {
                 </div>
               )}
               {queryTab === "website" ? <DataTable<Row> reloadKey={String(refreshTick)} fetchPath="/api/content/enquiries/" searchPlaceholder="Search enquiries…"
+                bulkActions={[
+                  { label: "Mark handled", run: async (rows) => { for (const e of rows) await api.updateEnquiry(Number(e.id), { status: "handled" }); } },
+                  { label: "Mark new", run: async (rows) => { for (const e of rows) await api.updateEnquiry(Number(e.id), { status: "new" }); } },
+                ]}
                 columns={[
                   { key: "type", label: "Type" }, { key: "name", label: "Name" }, { key: "email", label: "Email" },
                   { key: "subject", label: "Subject" }, { key: "mailbox", label: "Mailbox" }, { key: "status", label: "Status" },
